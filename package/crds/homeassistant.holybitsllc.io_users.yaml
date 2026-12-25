@@ -1,0 +1,289 @@
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.19.0
+  name: users.homeassistant.holybitsllc.io
+spec:
+  group: homeassistant.holybitsllc.io
+  names:
+    categories:
+    - crossplane
+    - managed
+    - homeassistant
+    kind: User
+    listKind: UserList
+    plural: users
+    singular: user
+  scope: Namespaced
+  versions:
+  - additionalPrinterColumns:
+    - jsonPath: .status.conditions[?(@.type=='Ready')].status
+      name: READY
+      type: string
+    - jsonPath: .status.conditions[?(@.type=='Synced')].status
+      name: SYNCED
+      type: string
+    - jsonPath: .metadata.annotations.crossplane\.io/external-name
+      name: EXTERNAL-NAME
+      type: string
+    - jsonPath: .spec.forProvider.name
+      name: NAME
+      type: string
+    - jsonPath: .spec.forProvider.group
+      name: GROUP
+      type: string
+    - jsonPath: .metadata.creationTimestamp
+      name: AGE
+      type: date
+    name: v1alpha1
+    schema:
+      openAPIV3Schema:
+        description: A User manages a Home Assistant user and optional password login.
+        properties:
+          apiVersion:
+            description: |-
+              APIVersion defines the versioned schema of this representation of an object.
+              Servers should convert recognized schemas to the latest internal value, and
+              may reject unrecognized values.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#resources
+            type: string
+          kind:
+            description: |-
+              Kind is a string value representing the REST resource this object represents.
+              Servers may infer this from the endpoint the client submits requests to.
+              Cannot be updated.
+              In CamelCase.
+              More info: https://git.k8s.io/community/contributors/devel/sig-architecture/api-conventions.md#types-kinds
+            type: string
+          metadata:
+            type: object
+          spec:
+            description: A UserSpec defines the desired state of a User.
+            properties:
+              forProvider:
+                description: UserParameters are the configurable fields of a User.
+                properties:
+                  group:
+                    default: user
+                    description: |-
+                      Group is the Home Assistant role mapped to system-admin, system-users, or
+                      system-read-only. Defaults to "user".
+                    enum:
+                    - admin
+                    - user
+                    - read-only
+                    type: string
+                  isActive:
+                    default: true
+                    description: IsActive controls whether the user can log in. Defaults
+                      to true.
+                    type: boolean
+                  localOnly:
+                    description: LocalOnly restricts the user to local network authentication.
+                    type: boolean
+                  name:
+                    description: Name is the display name of the Home Assistant user.
+                    minLength: 1
+                    type: string
+                  passwordSecretRef:
+                    description: |-
+                      PasswordSecretRef references a Secret key holding the password for the
+                      Home Assistant auth provider. The value is never written to status,
+                      events, or logs. Literal passwords are intentionally not supported.
+                    properties:
+                      key:
+                        description: Key within the Secret.
+                        minLength: 1
+                        type: string
+                      name:
+                        description: Name of the Secret.
+                        minLength: 1
+                        type: string
+                      namespace:
+                        description: Namespace of the Secret. Defaults to the managed
+                          resource's namespace.
+                        type: string
+                    required:
+                    - key
+                    - name
+                    type: object
+                  username:
+                    description: |-
+                      Username is the password-login username for the Home Assistant auth
+                      provider. Requires passwordSecretRef when the user has no such login yet.
+                    type: string
+                required:
+                - name
+                type: object
+                x-kubernetes-validations:
+                - message: username must not be empty
+                  rule: '!has(self.username) || size(self.username) > 0'
+                - message: username is required when passwordSecretRef is set
+                  rule: '!has(self.passwordSecretRef) || has(self.username)'
+              managementPolicies:
+                default:
+                - '*'
+                description: |-
+                  THIS IS A BETA FIELD. It is on by default but can be opted out
+                  through a Crossplane feature flag.
+                  ManagementPolicies specify the array of actions Crossplane is allowed to
+                  take on the managed and external resources.
+                  See the design doc for more information: https://github.com/crossplane/crossplane/blob/499895a25d1a1a0ba1604944ef98ac7a1a71f197/design/design-doc-observe-only-resources.md?plain=1#L223
+                  and this one: https://github.com/crossplane/crossplane/blob/444267e84783136daa93568b364a5f01228cacbe/design/one-pager-ignore-changes.md
+                items:
+                  description: |-
+                    A ManagementAction represents an action that the Crossplane controllers
+                    can take on an external resource.
+                  enum:
+                  - Observe
+                  - Create
+                  - Update
+                  - Delete
+                  - LateInitialize
+                  - '*'
+                  type: string
+                type: array
+              providerConfigRef:
+                default:
+                  kind: ClusterProviderConfig
+                  name: default
+                description: |-
+                  ProviderConfigReference specifies how the provider that will be used to
+                  create, observe, update, and delete this managed resource should be
+                  configured.
+                properties:
+                  kind:
+                    description: Kind of the referenced object.
+                    type: string
+                  name:
+                    description: Name of the referenced object.
+                    type: string
+                required:
+                - kind
+                - name
+                type: object
+              writeConnectionSecretToRef:
+                description: |-
+                  WriteConnectionSecretToReference specifies the namespace and name of a
+                  Secret to which any connection details for this managed resource should
+                  be written. Connection details frequently include the endpoint, username,
+                  and password required to connect to the managed resource.
+                properties:
+                  name:
+                    description: Name of the secret.
+                    type: string
+                required:
+                - name
+                type: object
+            required:
+            - forProvider
+            type: object
+          status:
+            description: A UserStatus represents the observed state of a User.
+            properties:
+              atProvider:
+                description: UserObservation are the observable fields of a User.
+                properties:
+                  group:
+                    description: Group is the observed group mapped to admin, user,
+                      or read-only.
+                    type: string
+                  hasCredentials:
+                    description: HasCredentials reports whether the user has any credentials.
+                    type: boolean
+                  hasPasswordLogin:
+                    description: |-
+                      HasPasswordLogin reports whether the user has a Home Assistant
+                      username/password credential.
+                    type: boolean
+                  isActive:
+                    description: IsActive reports whether the user is active.
+                    type: boolean
+                  isAdmin:
+                    description: IsAdmin reports whether the user is in system-admin.
+                    type: boolean
+                  isOwner:
+                    description: IsOwner reports whether the user is the Home Assistant
+                      owner.
+                    type: boolean
+                  localOnly:
+                    description: LocalOnly reports whether the user is restricted
+                      to local access.
+                    type: boolean
+                  passwordSecretResourceVersion:
+                    description: |-
+                      PasswordSecretResourceVersion is the resourceVersion of the Secret that
+                      was last applied as the user's password. It is used to detect password
+                      rotations without storing or hashing the password in status.
+                    type: string
+                  userId:
+                    description: UserID is the Home Assistant user ID.
+                    type: string
+                  username:
+                    description: Username is the observed Home Assistant password-login
+                      username.
+                    type: string
+                type: object
+              conditions:
+                description: Conditions of the resource.
+                items:
+                  description: A Condition that may apply to a resource.
+                  properties:
+                    lastTransitionTime:
+                      description: |-
+                        LastTransitionTime is the last time this condition transitioned from one
+                        status to another.
+                      format: date-time
+                      type: string
+                    message:
+                      description: |-
+                        A Message containing details about this condition's last transition from
+                        one status to another, if any.
+                      type: string
+                    observedGeneration:
+                      description: |-
+                        ObservedGeneration represents the .metadata.generation that the condition was set based upon.
+                        For instance, if .metadata.generation is currently 12, but the .status.conditions[x].observedGeneration is 9, the condition is out of date
+                        with respect to the current state of the instance.
+                      format: int64
+                      type: integer
+                    reason:
+                      description: A Reason for this condition's last transition from
+                        one status to another.
+                      type: string
+                    status:
+                      description: Status of this condition; is it currently True,
+                        False, or Unknown?
+                      type: string
+                    type:
+                      description: |-
+                        Type of this condition. At most one of each condition type may apply to
+                        a resource at any point in time.
+                      type: string
+                  required:
+                  - lastTransitionTime
+                  - reason
+                  - status
+                  - type
+                  type: object
+                type: array
+                x-kubernetes-list-map-keys:
+                - type
+                x-kubernetes-list-type: map
+              observedGeneration:
+                description: |-
+                  ObservedGeneration is the latest metadata.generation
+                  which resulted in either a ready state, or stalled due to error
+                  it can not recover from without human intervention.
+                format: int64
+                type: integer
+            type: object
+        required:
+        - spec
+        type: object
+    served: true
+    storage: true
+    subresources:
+      status: {}

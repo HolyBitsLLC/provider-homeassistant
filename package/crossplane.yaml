@@ -1,0 +1,14 @@
+apiVersion: meta.pkg.crossplane.io/v1
+kind: Provider
+metadata:
+  name: provider-homeassistant
+  annotations:
+    meta.crossplane.io/maintainer: HolyBits LLC <clay@holybitsllc.com>
+    meta.crossplane.io/source: github.com/HolyBitsLLC/provider-homeassistant
+    meta.crossplane.io/license: Apache-2.0
+    meta.crossplane.io/description: |
+      A native Crossplane provider for Home Assistant: config entries and
+      options flows, Assist pipelines, entity exposure, users, and areas.
+spec:
+  capabilities:
+    - SafeStart

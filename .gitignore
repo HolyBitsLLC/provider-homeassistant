@@ -1,0 +1,11 @@
+/.cache
+/.work
+/_output
+/cover.out
+coverage.out
+/vendor
+/.vendor-new
+/tmp/
+.vscode
+.idea
+.DS_Store
