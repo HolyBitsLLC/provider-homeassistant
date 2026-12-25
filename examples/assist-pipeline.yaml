@@ -1,0 +1,22 @@
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: AssistPipeline
+metadata:
+  name: example-assist-pipeline
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Example Pipeline
+    language: en
+    conversationEngine: conversation.home_assistant
+    conversationLanguage: en
+    # sttEngine and sttLanguage must be set together.
+    sttEngine: stt.whisper
+    sttLanguage: en
+    # ttsEngine and ttsLanguage must be set together.
+    ttsEngine: tts.piper
+    ttsLanguage: en
+    ttsVoice: en_US-amy-medium
+    preferLocalIntents: false

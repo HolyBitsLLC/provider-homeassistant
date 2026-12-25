@@ -1,0 +1,14 @@
+# Namespaced ProviderConfig. It must live in the same namespace as the managed
+# resources that reference it (Crossplane v2).
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: default
+  namespace: crossplane-system
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      name: homeassistant-credentials
+      namespace: crossplane-system
+      key: credentials

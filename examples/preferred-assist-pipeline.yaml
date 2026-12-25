@@ -1,0 +1,13 @@
+# Sets Home Assistant's singleton preferred Assist pipeline.
+# Deleting this resource forgets it and leaves the HA preference unchanged.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: PreferredAssistPipeline
+metadata:
+  name: preferred
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    pipelineId: REPLACE_WITH_PIPELINE_ID

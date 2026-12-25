@@ -1,0 +1,22 @@
+# Manages options of an existing config entry. Only provided fields are managed.
+# Options flows that start with a menu are not supported.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: IntegrationOptions
+metadata:
+  name: example-integration-options
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    # Use entryRef to an Integration in the same namespace, or entryId directly.
+    entryRef:
+      name: example-integration
+    steps:
+      init:
+        scan_interval: 30
+    # Optional Secret holding {"init": {"api_key": "..."}}.
+    # sensitiveStepsSecretRef:
+    #   name: example-integration-options-sensitive
+    #   key: steps

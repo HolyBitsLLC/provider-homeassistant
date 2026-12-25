@@ -1,0 +1,22 @@
+# Creates a non-admin Home Assistant user with a username/password login.
+# The password is read from a Secret and is never stored in status or logs.
+# Changing an existing login's username/password requires the owner's token.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: User
+metadata:
+  name: hermes
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Hermes Agent
+    username: hermes
+    passwordSecretRef:
+      name: hermes-password
+      namespace: crossplane-system
+      key: password
+    group: user
+    localOnly: false
+    isActive: true

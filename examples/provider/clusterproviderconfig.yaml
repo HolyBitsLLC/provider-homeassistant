@@ -1,0 +1,14 @@
+# Optional cluster-scoped ProviderConfig usable from every namespace.
+# Use providerConfigRef.kind: ClusterProviderConfig to reference it.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: ClusterProviderConfig
+metadata:
+  name: default
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      # The Secret namespace is required for a ClusterProviderConfig.
+      name: homeassistant-credentials
+      namespace: crossplane-system
+      key: credentials

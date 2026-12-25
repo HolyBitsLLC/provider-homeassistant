@@ -1,0 +1,17 @@
+# Exposes light.kitchen to conversation and cloud.alexa only; other assistants
+# are never touched. Absent flags in HA are treated as false.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: EntityExposure
+metadata:
+  name: kitchen-light-exposure
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    entityId: light.kitchen
+    assistants:
+      - conversation
+      - cloud.alexa
+    expose: true

@@ -1,0 +1,15 @@
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: Area
+metadata:
+  name: living-room
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Living Room
+    aliases:
+      - Lounge
+    icon: mdi:sofa
+    labels: []

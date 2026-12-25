@@ -1,0 +1,40 @@
+# Creates a Home Assistant config entry through its config flow.
+# Steps are create-time inputs: changing them later requires delete/recreate.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: Integration
+metadata:
+  name: example-integration
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    domain: shelly
+    steps:
+      user:
+        host: 192.0.2.10
+        name: Example Shelly
+    # Optional: Secret containing {"user": {"password": "..."}}.
+    # The JSON is merged over steps at reconcile time and never written to status.
+    sensitiveStepsSecretRef:
+      name: example-integration-sensitive-steps
+      key: steps
+    titleOverride: Example Shelly
+    disabled: false
+---
+# Adoption example: annotate an existing Home Assistant config entry with its
+# entry_id. Steps are optional when adopting; observe/delete/disable/title work.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: Integration
+metadata:
+  name: adopted-integration
+  namespace: crossplane-system
+  annotations:
+    crossplane.io/external-name: REPLACE_WITH_CONFIG_ENTRY_ID
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    domain: esphome

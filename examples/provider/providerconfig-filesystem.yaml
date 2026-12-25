@@ -1,0 +1,12 @@
+# Alternative: read the credentials JSON from a file mounted into the provider
+# pod (for example from a Kubernetes Secret volume).
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: ProviderConfig
+metadata:
+  name: filesystem
+  namespace: crossplane-system
+spec:
+  credentials:
+    source: Filesystem
+    fs:
+      path: /etc/homeassistant/credentials.json

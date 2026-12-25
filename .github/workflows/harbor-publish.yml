@@ -1,0 +1,164 @@
+name: Build, Test and Publish Crossplane Provider Package
+
+# Fully self-contained workflow for a PUBLIC repository: every job runs on
+# GitHub-hosted ubuntu-latest runners and uses only steps defined in this file.
+#
+# Published artifact: a Crossplane package image at
+#   ghcr.io/holybitsllc/provider-homeassistant
+# The Dockerfile builds the provider binary and assembles package/crossplane.yaml
+# plus every CRD into one /package.yaml stream (see hack/assemble-package-stream.sh).
+#
+# Triggers:
+#   pull_request:      go-ci + package-stream validation (no push)
+#   push to main:      go-ci + package-stream -> image (:main, :sha-<sha>)
+#   push tag v*:       go-ci + package-stream -> image (:vX.Y.Z, :sha-<sha>) -> release
+#   workflow_dispatch: go-ci + package-stream -> image (:sha-<sha>)
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go-ci:
+    name: Go CI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Check formatting
+        run: |
+          set -eu
+          unformatted=$(gofmt -l apis cmd internal)
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt is required for:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Vet
+        run: go vet ./...
+
+      # The Go race detector requires cgo (ubuntu-latest has gcc). The test
+      # suite is also run with CGO_ENABLED=0 to match the static build.
+      - name: Test with race detector
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race ./...
+
+      - name: Test without cgo
+        run: CGO_ENABLED=0 go test ./...
+
+      - name: Build
+        run: CGO_ENABLED=0 go build ./...
+
+  package-stream:
+    name: Validate Package Stream
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Assemble the Crossplane package stream
+        run: sh hack/assemble-package-stream.sh package /tmp/package.yaml
+
+      - name: Assert the stream ships every CRD and exactly one Provider
+        run: |
+          set -eu
+
+          want=$(find package/crds -maxdepth 1 -type f -name '*.yaml' | wc -l)
+          got=$(grep -c '^kind: CustomResourceDefinition$' /tmp/package.yaml || true)
+          echo "CRD files in package/crds/: ${want}"
+          echo "CRD documents in stream   : ${got}"
+          [ "$want" -ge 1 ]
+          [ "$want" -eq "$got" ]
+
+          # Exactly one metadata object, and it must be the first document.
+          [ "$(grep -c '^kind: Provider$' /tmp/package.yaml || true)" -eq 1 ]
+          grep -q '^kind: Provider$' <<< "$(head -n 5 /tmp/package.yaml)"
+          grep -q '^  name: provider-homeassistant$' <<< "$(head -n 10 /tmp/package.yaml)"
+
+          # No Dockerfile may go back to shipping package/crds/ as its own path.
+          if grep -nE '^COPY[[:space:]]+package/crds/' cluster/images/provider-homeassistant/Dockerfile; then
+            echo "::error::Dockerfile COPYs package/crds/ separately; Crossplane never reads it. Build /package.yaml with hack/assemble-package-stream.sh instead." >&2
+            exit 1
+          fi
+
+  image:
+    name: Build and Push Package Image
+    needs: [go-ci, package-stream]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute image tags
+        id: tags
+        run: |
+          set -eu
+          image="ghcr.io/holybitsllc/provider-homeassistant"
+          tags="${image}:sha-${GITHUB_SHA}"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            tags="${tags},${image}:${GITHUB_REF_NAME}"
+          elif [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            : # workflow_dispatch publishes the immutable sha tag only
+          elif [ "${GITHUB_REF}" = "refs/heads/main" ]; then
+            tags="${tags},${image}:main"
+          fi
+          echo "tags=${tags}" >> "$GITHUB_OUTPUT"
+          echo "Publishing tags: ${tags}"
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: cluster/images/provider-homeassistant/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.tags.outputs.tags }}
+
+  release:
+    name: Create GitHub Release
+    needs: [image]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Create release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          generate_release_notes: true
