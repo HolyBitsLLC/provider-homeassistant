@@ -24,9 +24,16 @@ import (
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/area"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/assistpipeline"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/config"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/devicesettings"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/entityexposure"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/entitysettings"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/exposenewentities"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/floor"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/integration"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/integrationoptions"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/integrationsubentry"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/label"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/longlivedtoken"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/preferredassistpipeline"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/user"
 )
@@ -50,6 +57,13 @@ func SetupGated(mgr ctrl.Manager, o controller.Options) error {
 		entityexposure.SetupGated,
 		user.SetupGated,
 		area.SetupGated,
+		longlivedtoken.SetupGated,
+		entitysettings.SetupGated,
+		devicesettings.SetupGated,
+		floor.SetupGated,
+		label.SetupGated,
+		exposenewentities.SetupGated,
+		integrationsubentry.SetupGated,
 	} {
 		if err := setup(mgr, o); err != nil {
 			return err
