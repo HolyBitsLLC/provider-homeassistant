@@ -1,0 +1,19 @@
+# Manages a Home Assistant timer helper via timer/* WebSocket commands.
+# external-name is set to the Home Assistant-generated timer_id on create;
+# set crossplane.io/external-name to an existing ID to adopt a helper.
+# duration uses Home Assistant time period syntax: "HH:MM", "HH:MM:SS", or
+# "HH:MM:SS.F" (e.g. "00:05:00").
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: Timer
+metadata:
+  name: tea-timer
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Tea Timer
+    duration: "00:05:00"
+    restore: true
+    icon: mdi:timer-outline

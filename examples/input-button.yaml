@@ -1,0 +1,16 @@
+# Manages a Home Assistant input_button helper via input_button/* WebSocket
+# commands. external-name is set to the Home Assistant-generated
+# input_button_id on create; set crossplane.io/external-name to an existing
+# ID to adopt a helper.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: InputButton
+metadata:
+  name: doorbell
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Doorbell
+    icon: mdi:doorbell

@@ -1,0 +1,24 @@
+# Manages a Home Assistant input_datetime helper via input_datetime/*
+# WebSocket commands. external-name is set to the Home Assistant-generated
+# input_datetime_id on create; set crossplane.io/external-name to an existing
+# ID to adopt a helper.
+#
+# initial format depends on hasDate/hasTime:
+#   date only:       "YYYY-MM-DD"
+#   time only:       "HH:MM:SS"
+#   date and time:   "YYYY-MM-DD HH:MM:SS"
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: InputDatetime
+metadata:
+  name: wake-up-time
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Wake Up Time
+    hasDate: false
+    hasTime: true
+    initial: "07:00:00"
+    icon: mdi:alarm

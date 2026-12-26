@@ -1,0 +1,17 @@
+# Manages a Home Assistant input_boolean helper via input_boolean/* WebSocket
+# commands. external-name is set to the Home Assistant-generated
+# input_boolean_id on create; set crossplane.io/external-name to an existing
+# ID to adopt a helper.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: InputBoolean
+metadata:
+  name: guest-mode
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Guest Mode
+    initial: false
+    icon: mdi:account-group

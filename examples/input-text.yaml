@@ -1,0 +1,24 @@
+# Manages a Home Assistant input_text helper via input_text/* WebSocket
+# commands. external-name is set to the Home Assistant-generated
+# input_text_id on create; set crossplane.io/external-name to an existing
+# ID to adopt a helper.
+#
+# initial is treated as potentially sensitive (especially with mode:
+# password): it is never written to status, events, logs, or error messages.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: InputText
+metadata:
+  name: door-code
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Door Code
+    min: 4
+    max: 8
+    initial: "placeholder-initial"
+    pattern: "[0-9]+"
+    mode: password
+    icon: mdi:form-textbox-password

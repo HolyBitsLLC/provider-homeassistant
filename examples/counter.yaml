@@ -1,0 +1,20 @@
+# Manages a Home Assistant counter helper via counter/* WebSocket commands.
+# external-name is set to the Home Assistant-generated counter_id on create;
+# set crossplane.io/external-name to an existing ID to adopt a helper.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: Counter
+metadata:
+  name: visits
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Visits
+    initial: 0
+    minimum: 0
+    maximum: 1000
+    step: 1
+    restore: true
+    icon: mdi:counter

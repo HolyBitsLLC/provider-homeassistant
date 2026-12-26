@@ -1,0 +1,48 @@
+# Manages a Home Assistant schedule helper via schedule/* WebSocket commands.
+# external-name is set to the Home Assistant-generated schedule_id on create;
+# set crossplane.io/external-name to an existing ID to adopt a helper.
+#
+# Each weekday is a list of {from, to, data?} ranges. Times use 24-hour
+# "HH:MM:SS" (or "HH:MM") format; "24:00:00" is allowed for "to". Ranges must
+# not overlap. Optional "data" holds string, boolean, or numeric metadata.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: Schedule
+metadata:
+  name: work-schedule
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Work Schedule
+    icon: mdi:calendar-clock
+    monday:
+      - from: "08:00:00"
+        to: "12:00:00"
+        data:
+          mode: focus
+      - from: "13:00:00"
+        to: "17:00:00"
+    tuesday:
+      - from: "08:00:00"
+        to: "12:00:00"
+      - from: "13:00:00"
+        to: "17:00:00"
+    wednesday:
+      - from: "08:00:00"
+        to: "12:00:00"
+      - from: "13:00:00"
+        to: "17:00:00"
+    thursday:
+      - from: "08:00:00"
+        to: "12:00:00"
+      - from: "13:00:00"
+        to: "17:00:00"
+    friday:
+      - from: "08:00:00"
+        to: "12:00:00"
+      - from: "13:00:00"
+        to: "17:00:00"
+    saturday: []
+    sunday: []

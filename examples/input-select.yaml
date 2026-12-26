@@ -1,0 +1,21 @@
+# Manages a Home Assistant input_select helper via input_select/* WebSocket
+# commands. external-name is set to the Home Assistant-generated
+# input_select_id on create; set crossplane.io/external-name to an existing
+# ID to adopt a helper.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: InputSelect
+metadata:
+  name: house-mode
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: House Mode
+    options:
+      - home
+      - away
+      - night
+    initial: home
+    icon: mdi:home-switch

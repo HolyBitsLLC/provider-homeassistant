@@ -24,17 +24,26 @@ import (
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/area"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/assistpipeline"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/config"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/counter"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/devicesettings"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/entityexposure"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/entitysettings"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/exposenewentities"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/floor"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/inputboolean"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/inputbutton"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/inputdatetime"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/inputnumber"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/inputselect"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/inputtext"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/integration"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/integrationoptions"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/integrationsubentry"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/label"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/longlivedtoken"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/preferredassistpipeline"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/schedule"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/timer"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/user"
 )
 
@@ -64,6 +73,15 @@ func SetupGated(mgr ctrl.Manager, o controller.Options) error {
 		label.SetupGated,
 		exposenewentities.SetupGated,
 		integrationsubentry.SetupGated,
+		inputboolean.SetupGated,
+		inputbutton.SetupGated,
+		inputdatetime.SetupGated,
+		inputnumber.SetupGated,
+		inputselect.SetupGated,
+		inputtext.SetupGated,
+		counter.SetupGated,
+		timer.SetupGated,
+		schedule.SetupGated,
 	} {
 		if err := setup(mgr, o); err != nil {
 			return err

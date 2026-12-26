@@ -1,0 +1,23 @@
+# Manages a Home Assistant input_number helper via input_number/* WebSocket
+# commands. external-name is set to the Home Assistant-generated
+# input_number_id on create; set crossplane.io/external-name to an existing
+# ID to adopt a helper.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: InputNumber
+metadata:
+  name: target-temperature
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Target Temperature
+    min: 10
+    max: 30
+    initial: 20.5
+    step: 0.5
+    unitOfMeasurement: "°C"
+    deviceClass: temperature
+    mode: box
+    icon: mdi:thermometer

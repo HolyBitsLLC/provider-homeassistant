@@ -9,8 +9,10 @@ metadata:
     meta.crossplane.io/description: |
       A native Crossplane provider for Home Assistant: config entries,
       options flows, subentries, Assist pipelines, entity exposure, users,
-      long-lived tokens, areas, floors, labels, entity/device settings, and
-      expose-new-entities settings.
+      long-lived tokens, areas, floors, labels, entity/device settings,
+      expose-new-entities settings, and storage helpers (input_boolean,
+      input_button, input_datetime, input_number, input_select, input_text,
+      counter, timer, schedule).
 spec:
   capabilities:
     - SafeStart

@@ -88,4 +88,13 @@ func init() {
 	SchemeBuilder.Register(&Label{}, &LabelList{})
 	SchemeBuilder.Register(&ExposeNewEntities{}, &ExposeNewEntitiesList{})
 	SchemeBuilder.Register(&IntegrationSubentry{}, &IntegrationSubentryList{})
+	SchemeBuilder.Register(&InputBoolean{}, &InputBooleanList{})
+	SchemeBuilder.Register(&InputButton{}, &InputButtonList{})
+	SchemeBuilder.Register(&InputDatetime{}, &InputDatetimeList{})
+	SchemeBuilder.Register(&InputNumber{}, &InputNumberList{})
+	SchemeBuilder.Register(&InputSelect{}, &InputSelectList{})
+	SchemeBuilder.Register(&InputText{}, &InputTextList{})
+	SchemeBuilder.Register(&Counter{}, &CounterList{})
+	SchemeBuilder.Register(&Timer{}, &TimerList{})
+	SchemeBuilder.Register(&Schedule{}, &ScheduleList{})
 }
