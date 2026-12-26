@@ -5,7 +5,7 @@ A native [Crossplane](https://www.crossplane.io/) provider for declarative Home 
 - API group: `homeassistant.holybitsllc.io`
 - Version: `v1alpha1`
 - License: Apache-2.0
-- Package image: `ghcr.io/holybitsllc/provider-homeassistant`
+- Package image: `harbor.dittmanfamily.com/holybitsllc/provider-homeassistant`
 
 ## Overview
 
@@ -89,11 +89,16 @@ docker build -f cluster/images/provider-homeassistant/Dockerfile -t provider-hom
 
 ## Installation
 
-The workflow publishes the package to GitHub Container Registry:
+The public repository runs **CI only** on GitHub-hosted runners
+(`.github/workflows/ci.yml`). The installable Crossplane package image is built
+and pushed to the self-hosted **Harbor** registry by the PRIVATE
+`HolyBitsLLC/harvester-argo` workflow `release-public-provider.yml` on the
+estate build runner:
 
-- push to `main`: `ghcr.io/holybitsllc/provider-homeassistant:main` and `:sha-<full sha>`
-- push tag `v*`: `ghcr.io/holybitsllc/provider-homeassistant:vX.Y.Z` and `:sha-<full sha>`
-- manual `workflow_dispatch`: `ghcr.io/holybitsllc/provider-homeassistant:sha-<full sha>`
+- image: `harbor.dittmanfamily.com/holybitsllc/provider-homeassistant:<version>`
+- immutable sibling tag: `sha-<full source commit>`
+
+This repository does not publish to GHCR.
 
 ```yaml
 apiVersion: pkg.crossplane.io/v1
@@ -101,10 +106,12 @@ kind: Provider
 metadata:
   name: provider-homeassistant
 spec:
-  package: ghcr.io/holybitsllc/provider-homeassistant:v0.1.0
+  package: harbor.dittmanfamily.com/holybitsllc/provider-homeassistant:v0.1.0
+  packagePullSecrets:
+    - name: harbor-image-pull-secret
 ```
 
-Use an immutable version tag (or digest) in production. The GHCR package must be publicly readable if the cluster pulls it without an image pull secret. The package ships its CRDs, so no separate CRD apply is required.
+Use an immutable version tag (or digest) in production. The package ships its CRDs, so no separate CRD apply is required.
 
 Then create credentials and a `ProviderConfig` (or `ClusterProviderConfig`); see `examples/provider/`.
 
@@ -595,7 +602,7 @@ Test coverage highlights:
 - Storage-helper WebSocket client CRUD across all nine domains (`<domain>/list|create|update|delete`, `<domain>_id` update/delete keys, omitted optional fields, `null` counter bounds, missing-item delete fallback, InputText error redaction), plus per-resource Create/Observe/Update/Delete, server-generated ID external-name, adoption, drift/default comparison, validation, and schedule/timer normalization tests.
 - Phase 2B: Automation/Script/Scene REST mocks (GET/404, POST payload/id handling, DELETE 400-missing confirmation), semantic config comparison + HA `trigger`/`action`/`service` rewrite normalization, adoption/immutability/errors; Person WS CRUD payloads (`person_id`, null `user_id`, empty `device_trackers`, `person/list` storage/config envelope), YAML read-only rejection; EntityLabel/DeviceLabel label add/remove preserving other labels, missing entity/device and missing-label retention errors, idempotent create/delete; Dashboard metadata/config create-update-delete, config-save partial failure retry, unmanaged field preservation, YAML dashboard rejection, hyphen validation; LovelaceResource list/create/update/delete, auto-adoption by URL+type, URL/type conflict, YAML resource_mode rejection/no-op delete; EnergyPreferences get/save subset fields, omitted vs explicit empty list semantics, HA null/derived-stat_rate normalization, counts/hash status, no-prefs and external-name handling, no-op delete.
 
-CI (`.github/workflows/harbor-publish.yml`) is fully self-contained on GitHub-hosted `ubuntu-latest` runners: `go-ci` (gofmt check, vet, `CGO_ENABLED=1 go test -race ./...`, `CGO_ENABLED=0 go test ./...`, build), `package-stream` validation, GHCR image build/push (main, tags, dispatch), and GitHub release on version tags. Every workflow step is defined in this repository and runs on GitHub-hosted runners.
+CI (`.github/workflows/ci.yml`) is fully self-contained on GitHub-hosted `ubuntu-latest` runners: `go-ci` (gofmt check, vet, `CGO_ENABLED=1 go test -race ./...`, `CGO_ENABLED=0 go test ./...`, build) and `package-stream` validation. Package images are built and pushed to the self-hosted Harbor registry by the private `HolyBitsLLC/harvester-argo` workflow `release-public-provider.yml`, not from this public repository; no GHCR publishing is used.
 
 ## Research scope and behavioral reference
 

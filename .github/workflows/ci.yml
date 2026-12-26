@@ -1,0 +1,75 @@
+name: CI
+
+# Fully self-contained CI for this PUBLIC repository: every job runs on
+# GitHub-hosted ubuntu-latest runners. Images are built and published to the
+# self-hosted Harbor registry from the PRIVATE HolyBitsLLC/harvester-argo
+# workflow `release-public-provider.yml` (privileged build runner with Harbor
+# credentials). This public repo never publishes to GHCR and never calls
+# private reusable workflows or self-hosted runner groups.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  go-ci:
+    name: Go CI
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Check formatting
+        run: |
+          set -eu
+          unformatted=$(gofmt -l apis cmd internal)
+          if [ -n "$unformatted" ]; then
+            echo "::error::gofmt is required for:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: Vet
+        run: go vet ./...
+      - name: Test with race detector
+        env:
+          CGO_ENABLED: "1"
+        run: go test -race ./...
+      - name: Test without cgo
+        run: CGO_ENABLED=0 go test ./...
+      - name: Build
+        run: CGO_ENABLED=0 go build ./...
+
+  package-stream:
+    name: Validate Package Stream
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Assemble the Crossplane package stream
+        run: sh hack/assemble-package-stream.sh package /tmp/package.yaml
+      - name: Assert the stream ships every CRD and exactly one Provider
+        run: |
+          set -eu
+          want=$(find package/crds -maxdepth 1 -type f -name '*.yaml' | wc -l)
+          got=$(grep -c '^kind: CustomResourceDefinition$' /tmp/package.yaml || true)
+          echo "CRD files in package/crds/: ${want}"
+          echo "CRD documents in stream   : ${got}"
+          [ "$want" -ge 1 ]
+          [ "$want" -eq "$got" ]
+          [ "$(grep -c '^kind: Provider$' /tmp/package.yaml || true)" -eq 1 ]
+          grep -q '^kind: Provider$' <<< "$(head -n 5 /tmp/package.yaml)"
+          grep -q '^  name: provider-homeassistant$' <<< "$(head -n 10 /tmp/package.yaml)"
+          if grep -nE '^COPY[[:space:]]+package/crds/' cluster/images/provider-homeassistant/Dockerfile; then
+            echo "::error::Dockerfile COPYs package/crds/ separately; Crossplane never reads it. Build /package.yaml with hack/assemble-package-stream.sh instead." >&2
+            exit 1
+          fi
