@@ -81,4 +81,11 @@ func init() {
 	SchemeBuilder.Register(&EntityExposure{}, &EntityExposureList{})
 	SchemeBuilder.Register(&User{}, &UserList{})
 	SchemeBuilder.Register(&Area{}, &AreaList{})
+	SchemeBuilder.Register(&LongLivedToken{}, &LongLivedTokenList{})
+	SchemeBuilder.Register(&EntitySettings{}, &EntitySettingsList{})
+	SchemeBuilder.Register(&DeviceSettings{}, &DeviceSettingsList{})
+	SchemeBuilder.Register(&Floor{}, &FloorList{})
+	SchemeBuilder.Register(&Label{}, &LabelList{})
+	SchemeBuilder.Register(&ExposeNewEntities{}, &ExposeNewEntitiesList{})
+	SchemeBuilder.Register(&IntegrationSubentry{}, &IntegrationSubentryList{})
 }
