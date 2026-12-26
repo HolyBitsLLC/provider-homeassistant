@@ -80,10 +80,19 @@ func NewClientWithHTTPClient(cfg Config, hc *http.Client) (*Client, error) {
 // Config.Token.
 func (c *Client) Config() Config { return c.cfg }
 
-// apiURL builds an absolute REST URL under /api/.
+// apiURL builds an absolute REST URL under /api/. Callers pass path segments
+// already escaped with url.PathEscape; RawPath is populated so characters such
+// as spaces in config keys or IDs are encoded once rather than double-escaped.
 func (c *Client) apiURL(path string, query url.Values) string {
 	u := *c.base
-	u.Path = strings.TrimRight(u.Path, "/") + "/api/" + strings.TrimLeft(path, "/")
+	escaped := strings.TrimRight(u.EscapedPath(), "/") + "/api/" + strings.TrimLeft(path, "/")
+	if decoded, err := url.PathUnescape(escaped); err == nil {
+		u.Path = decoded
+		u.RawPath = escaped
+	} else {
+		u.Path = strings.TrimRight(u.Path, "/") + "/api/" + strings.TrimLeft(path, "/")
+		u.RawPath = ""
+	}
 	if len(query) > 0 {
 		u.RawQuery = query.Encode()
 	}

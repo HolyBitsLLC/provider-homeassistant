@@ -1,0 +1,19 @@
+# Manages a scene in Home Assistant's YAML-backed config store via
+# /api/config/scene/config/{configKey}. external-name is set to configId.
+# config is user-authored and never copied to status, events, or logs.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: Scene
+metadata:
+  name: example-scene
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    configId: example_lights_off
+    config:
+      name: Example lights off
+      entities:
+        light.kitchen:
+          state: "off"

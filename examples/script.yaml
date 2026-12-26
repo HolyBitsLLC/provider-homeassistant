@@ -1,0 +1,22 @@
+# Manages a script in Home Assistant's YAML-backed config store via
+# /api/config/script/config/{configKey}. configId is the script slug and
+# external-name. config is user-authored and never copied to status/logs.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: Script
+metadata:
+  name: example-script
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    configId: example_morning_lights
+    config:
+      alias: Example morning lights
+      description: Turn on the kitchen light
+      sequence:
+        - action: light.turn_on
+          target:
+            entity_id: light.kitchen
+      mode: single

@@ -1,0 +1,24 @@
+# Manages a storage-mode Lovelace dashboard via lovelace/dashboards/* and,
+# when config is present, lovelace/config*. urlPath is external-name and must
+# contain a hyphen (Home Assistant's rule without allow_single_word). YAML
+# dashboards are read-only and rejected. Omit config to leave the dashboard
+# config unmanaged.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: Dashboard
+metadata:
+  name: example-dashboard
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    urlPath: example-dashboard
+    title: Example Dashboard
+    icon: mdi:view-dashboard
+    showInSidebar: true
+    requireAdmin: false
+    config:
+      views:
+        - title: Home
+          cards: []

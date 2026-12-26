@@ -1,0 +1,27 @@
+# Manages an automation in Home Assistant's YAML-backed config store via
+# /api/config/automation/config/{configKey}. external-name is set to configId.
+# config is user-authored and is never copied to status, events, or logs.
+# Runtime enabled/disabled state of the automation entity is not managed.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: Automation
+metadata:
+  name: example-automation
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    configId: example_porch_light
+    config:
+      alias: Porch light at dusk
+      description: Turn on the porch light when the sun sets
+      triggers:
+        - trigger: sun
+          event: sunset
+      conditions: []
+      actions:
+        - action: light.turn_on
+          target:
+            entity_id: light.porch
+      mode: single

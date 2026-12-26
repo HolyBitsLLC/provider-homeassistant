@@ -23,9 +23,14 @@ import (
 
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/area"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/assistpipeline"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/automation"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/config"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/dashboard"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/devicelabel"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/devicesettings"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/energypreferences"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/entityexposure"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/entitylabel"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/entitysettings"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/exposenewentities"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/floor"
@@ -34,7 +39,11 @@ import (
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/integrationsubentry"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/label"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/longlivedtoken"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/lovelaceresource"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/person"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/preferredassistpipeline"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/scene"
+	"github.com/holybitsllc/provider-homeassistant/internal/controller/script"
 	"github.com/holybitsllc/provider-homeassistant/internal/controller/user"
 )
 
@@ -64,6 +73,15 @@ func SetupGated(mgr ctrl.Manager, o controller.Options) error {
 		label.SetupGated,
 		exposenewentities.SetupGated,
 		integrationsubentry.SetupGated,
+		automation.SetupGated,
+		script.SetupGated,
+		scene.SetupGated,
+		person.SetupGated,
+		entitylabel.SetupGated,
+		devicelabel.SetupGated,
+		dashboard.SetupGated,
+		lovelaceresource.SetupGated,
+		energypreferences.SetupGated,
 	} {
 		if err := setup(mgr, o); err != nil {
 			return err
