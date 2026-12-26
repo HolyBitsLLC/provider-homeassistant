@@ -83,3 +83,20 @@ func (c *Client) UpdateDevice(ctx context.Context, deviceID string, update Devic
 	}
 	return nil, fmt.Errorf("cannot update Home Assistant device %s: response contained no device entry", deviceID)
 }
+
+// GetDevice returns the device registry entry with deviceID. ok is false when
+// no such device exists.
+func (c *Client) GetDevice(ctx context.Context, deviceID string) (*DeviceEntry, bool, error) {
+	devices, err := c.ListDevices(ctx)
+	if err != nil {
+		return nil, false, err
+	}
+	for i := range devices {
+		if devices[i].ID == deviceID {
+			d := devices[i]
+			d.Labels = append([]string(nil), devices[i].Labels...)
+			return &d, true, nil
+		}
+	}
+	return nil, false, nil
+}

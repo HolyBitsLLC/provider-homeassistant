@@ -36,6 +36,15 @@ The provider manages the following Home Assistant configuration resources:
 | `Counter` | Namespaced | `counter_id` (set after create, or supplied via annotation for adoption) | Full CRUD of a `counter` helper via `counter/*`. |
 | `Timer` | Namespaced | `timer_id` (set after create, or supplied via annotation for adoption) | Full CRUD of a `timer` helper via `timer/*`. |
 | `Schedule` | Namespaced | `schedule_id` (set after create, or supplied via annotation for adoption) | Full CRUD of a weekly `schedule` helper via `schedule/*`. |
+| `Automation` | Namespaced | `configId` (`automations.yaml` `id`) | Full CRUD of one YAML-backed automation via `/api/config/automation/config/{config_key}`; full config JSON compared semantically. |
+| `Script` | Namespaced | `configId` (`scripts.yaml` slug key) | Full CRUD of one YAML-backed script via `/api/config/script/config/{config_key}`; full config JSON compared semantically. |
+| `Scene` | Namespaced | `configId` (`scenes.yaml` `id`) | Full CRUD of one YAML-backed scene via `/api/config/scene/config/{config_key}`; full config JSON compared semantically. |
+| `Person` | Namespaced | generated person `id` | Storage person profile and device trackers via `person/*`; YAML persons rejected. |
+| `EntityLabel` | Namespaced | `<entityId>/<labelId>` | Adds/removes one label on an existing entity, preserving all other labels. |
+| `DeviceLabel` | Namespaced | `<deviceId>/<labelId>` | Adds/removes one label on an existing device, preserving all other labels. |
+| `Dashboard` | Namespaced | `urlPath` | Storage-mode dashboard metadata and optional config via `lovelace/dashboards/*` and `lovelace/config*`; YAML dashboards rejected. |
+| `LovelaceResource` | Namespaced | generated resource `id` | Storage-mode Lovelace resources via `lovelace/resources/*`; YAML resource mode rejected. |
+| `EnergyPreferences` | Namespaced | fixed `default` | Singleton energy preferences via `energy/get_prefs` and `energy/save_prefs`; Delete is a no-op. |
 | `ProviderConfig` | Namespaced | n/a | Credentials for managed resources in the same namespace. |
 | `ClusterProviderConfig` | Cluster | n/a | Credentials usable from every namespace. |
 | `ProviderConfigUsage` / `ClusterProviderConfigUsage` | Namespaced / Cluster | n/a | Crossplane usage tracking objects. |
@@ -390,6 +399,123 @@ spec:
         to: "17:00:00"
     tuesday: []
 ```
+### `Automation`
+
+Manages one automation in Home Assistant's YAML-backed `automations.yaml` store through the admin REST endpoint `/api/config/automation/config/{config_key}` (verified against Home Assistant 2026.12.2 `components/config/automation.py` and `components/config/view.py`).
+
+`spec.forProvider`:
+
+| Field | Description |
+| --- | --- |
+| `configId` (required) | Home Assistant automation config key (the `id` stored in `automations.yaml`). Also the `external-name`. Immutable; a mismatch between `external-name` and `configId` is an error. |
+| `config` (required) | Full automation configuration JSON object (`alias`, `triggers`, `conditions`, `actions`, `mode`, `variables`, ...). |
+
+Behavior:
+
+- **Home Assistant id handling:** the REST POST handler starts with `{id: config_key}` and then merges the posted object over it (`updated_value.update(new_value)`), so a posted `id` overrides the URL key. The provider inserts `id: <configId>` when `config.id` is omitted and rejects a `config.id` that is present but differs from `configId`. **Script** uses a keyed map and has no embedded id; **Scene** has the same id behavior as Automation.
+- **REST operations:** Observe calls `GET /api/config/automation/config/{config_key}` (404 means absent). Create and Update call `POST` with the config object (`{"result": "ok"}` on success; Home Assistant validates it, writes it, triggers automation reload, and returns structured validation errors as HTTP 400). Delete calls `DELETE`; Home Assistant returns HTTP 400 `Resource not found` for a missing entry, which the provider confirms with GET and treats as already deleted. POST/DELETE trigger Home Assistant's reload hook; deleting also removes the automation entity registry entry.
+- **Drift comparison and HA rewrites:** Home Assistant validates posted automation config in place, rewriting legacy top-level keys `trigger`/`condition`/`action` to `triggers`/`conditions`/`actions` and legacy action `service` to `action` before writing YAML. The provider compares the prepared desired config and the observed config semantically (JSON key order ignored) after the same rewrites, so a config using the legacy keys does not hot-loop. Other normalization Home Assistant may perform in future versions can still appear as drift; use the canonical keys/action names to avoid relying on the rewrite compatibility layer.
+- **Status:** `configId`, observed `alias` and `description` only. The full config is user-authored and may contain arbitrary data; it is never written to status, events, logs, or error messages.
+- **Adoption:** set `crossplane.io/external-name` to the existing automation `id`. Create sets `external-name` after a successful POST.
+- **Not managed:** the runtime enabled/disabled state of the automation entity (entity registry override / `automation.turn_on`/`turn_off`) is not managed. Deleting a CR deletes the automation definition from HA.
+
+### `Script`
+
+Manages one script in `scripts.yaml` through `/api/config/script/config/{config_key}` (`components/config/script.py`).
+
+`spec.forProvider`: `configId` (required; Home Assistant script object_id/slug and `external-name`, immutable) and `config` (required full script configuration JSON object: `alias`, `sequence`, `mode`, `fields`, ...).
+
+- **REST operations:** same GET/POST/DELETE semantics as Automation. `config_key` is validated by Home Assistant's `cv.slug` (and reserved object ids `turn_on`, `turn_off`, `toggle`, `reload` are rejected). POST reloads all scripts; Delete reloads scripts and removes the script entity entry. Missing DELETE (HTTP 400) is confirmed via GET and treated as deleted.
+- **No id injection:** scripts are keyed by the map key; the provider posts the config object unchanged (and rejects non-object config). Home Assistant's action validation rewrites legacy action `service` to `action` in place before writing; the provider normalizes that rewrite for semantic comparison.
+- **Status:** `configId`, observed `alias` and `description`; full config never appears in status/logs/events/errors.
+- **Adoption:** annotation `crossplane.io/external-name: <configId>`.
+
+### `Scene`
+
+Manages one scene in `scenes.yaml` through `/api/config/scene/config/{config_key}` (`components/config/scene.py`).
+
+`spec.forProvider`: `configId` (required; scene config key/`id` and `external-name`, immutable) and `config` (required full scene configuration JSON object: `name`, `entities`, ...).
+
+- **REST operations:** same GET/POST/DELETE semantics. POST validates against Home Assistant's scene platform schema, writes the scene, and reloads scenes. Like Automation, Home Assistant writes `id: config_key` when absent and lets a posted `id` override it, so the provider inserts `id: <configId>` when omitted and rejects a conflicting `config.id`. Missing DELETE (HTTP 400) is treated as deleted after GET confirmation; deleting also removes the scene entity registry entry.
+- **Status:** `configId` and observed `name`; full config never appears in status/logs/events/errors.
+- **Adoption:** annotation `crossplane.io/external-name: <configId>`.
+
+### `Person`
+
+Manages an entry of the Home Assistant person storage collection via WebSocket `person/list`, `person/create`, `person/update`, and `person/delete` (`components/person/__init__.py` + `helpers/collection.py`).
+
+`spec.forProvider`: `name` (required), optional `userId` (linked Home Assistant user), optional `deviceTrackers` (list of `device_tracker.*` entity IDs).
+
+- **List format:** `person/list` returns `{"storage": [...], "config": [...]}`. Only `storage` persons are manageable. `person/create`/`update`/`delete` use `person_id`; create/update payloads send `name`, `user_id` (explicit JSON null clears it), and `device_trackers` (explicit `[]` clears it). Home Assistant derives the generated person id by slugifying the name (with `_2`-style suffixes on collision); Create stores it as `external-name`.
+- **Desired state:** omitted/empty `userId` means "no linked user" and clears any existing link on Update. `deviceTrackers` is the full desired set (compared as a set ignoring order, omitted/empty clears). The person `picture` field is not managed and is preserved on Update (never sent). Home Assistant validates that a linked user exists and is not already linked to another person; `invalid_info`/validation errors are surfaced.
+- **Observe/CRUD:** Observe checks `storage` by `external-name`; if the id is found in the YAML `config` list instead, the controller returns a clear read-only error. Missing storage person is treated as absent by Observe; Delete tolerates `not_found` (already missing). Status reports `id`, `name`, `userId`, `deviceTrackers` (no secrets).
+- **Adoption:** annotation `crossplane.io/external-name: <person_id>`.
+
+### `EntityLabel` and `DeviceLabel`
+
+Manage membership of one label on an existing entity or device, preserving all other labels.
+
+`spec.forProvider`: `entityId` + `labelId` (EntityLabel) or `deviceId` + `labelId` (DeviceLabel); both required and immutable. `external-name` is `<entityId>/<labelId>` or `<deviceId>/<labelId>` (Kubernetes external-name annotations accept `/`; neither part may contain `/`). Adoption uses the same `<id>/<labelId>` annotation and must match the spec.
+
+- **API interactions:** EntityLabel uses `config/entity_registry/get` and `config/entity_registry/update`; DeviceLabel uses `config/device_registry/list` (lookup via `GetDevice`) and `config/device_registry/update`. Only the full `labels` list is sent, built by reading current labels and appending/removing just `labelId`; all other labels and their order are preserved. The entity/device itself is never created or deleted.
+- **Create/Update:** verify the entity/device exists (clear error if missing), add `labelId` if absent, send existing labels + `labelId`. Home Assistant silently drops label IDs that do not exist in the label registry; the controller verifies the returned labels contain `labelId` and returns an error telling you to create the `Label` first instead of hot-looping.
+- **Observe:** checks membership; status reports `entityId`/`deviceId`, `labelId`, and all currently observed `labels`. Available when membership exists; drift when the label is absent.
+- **Delete:** removes only `labelId` while preserving all other labels; a missing entity/device, missing membership, or entity/device `not_found` is a no-op. The entity/device itself is never deleted.
+- **Limitations:** Home Assistant's update API takes the complete labels list, so this is a read-modify-write. Concurrent external label changes between the read and update can be overwritten; separate `EntityLabel`/`DeviceLabel` resources for different labels on the same entity/device can race (reconciliation converges, but retries may be needed).
+
+### `Dashboard`
+
+Manages a storage-mode Home Assistant Lovelace dashboard through `lovelace/dashboards/*`, and optionally its dashboard config through `lovelace/config` / `lovelace/config/save` (verified against Home Assistant 2026.12.2 `components/lovelace/__init__.py`, `dashboard.py`, `websocket.py`, `const.py`).
+
+`spec.forProvider`:
+
+| Field | Description |
+| --- | --- |
+| `urlPath` (required) | Dashboard `url_path` and `external-name`; immutable. Home Assistant storage dashboard creation requires a hyphen in `url_path` unless `allow_single_word` is passed (this provider does not pass it, so single-word creates fail with a clear error; existing single-word storage dashboards can be adopted via `external-name`). |
+| `title` (required) | Dashboard title. |
+| `icon` | Optional mdi icon. Omitted = not managed (Create omits it so HA defaults; Update preserves it). Set to `""` to clear the icon (Update sends JSON null; HA removes the key). |
+| `showInSidebar` | Optional bool. Omitted = not managed (HA defaults to `true` on create; Update preserves it). |
+| `requireAdmin` | Optional bool. Omitted = not managed (HA defaults to `false` on create; Update preserves it). |
+| `config` | Optional dashboard config JSON object. Omitted = the provider never saves or deletes the stored config (it still reads presence for status). Present = semantic JSON comparison and save via `lovelace/config/save`. |
+
+Behavior:
+
+- **Metadata API:** `lovelace/dashboards/list` returns dashboard configs including both storage (`mode: storage`) and YAML (`mode: yaml`) dashboards. `lovelace/dashboards/create` requires `url_path` and `title`, accepts optional `icon`, `show_in_sidebar`, `require_admin`; HA derives `id` from `url_path` and rejects duplicate url paths (`url_already_exists`). `lovelace/dashboards/update` requires `dashboard_id` and accepts `title`, `icon` (null clears), `show_in_sidebar`, `require_admin`. `lovelace/dashboards/delete` requires `dashboard_id`. Mutating commands require an admin token.
+- **Storage-mode only:** YAML dashboards (listed with `mode: yaml`) are rejected on Observe/Update/Delete and are never targeted. The default `lovelace` storage dashboard appears as a storage entry after HA migrates it; creating `urlPath: lovelace` is rejected (the provider requires a hyphen on create, and HA also refuses a duplicate panel), adopting it is allowed when listed as storage, and deleting it removes its stored config while HA re-registers its built-in default panel. `allow_single_word` is not exposed.
+- **Config API:** `lovelace/config {url_path, force: false}` returns the stored config object or WebSocket error `config_not_found` (`No config found.`, treated as config absent). `lovelace/config/save {url_path, config}` saves the object. `lovelace/config/delete` exists in the HA client (missing config is a no-op) but Dashboard Delete uses `lovelace/dashboards/delete`, whose collection change listener in HA removes the dashboard's stored config as well.
+- **Create/Update/Delete flow:** Create creates the dashboard and stores `external-name` immediately, then saves `config` if provided (a config-save failure leaves `external-name` set so retry observes the dashboard and saves config via Update without creating a duplicate). Update always sends managed metadata (`title`, plus non-nil optional fields) and saves `config` when provided; omitted metadata fields and omitted `config` are left unchanged. Delete refuses YAML dashboards and calls `lovelace/dashboards/delete` (config is deleted by HA).
+- **Observe/status:** compares title, any specified icon/sidebar/admin fields, and (when `config` is set) normalized JSON config; missing config with desired config is drift. Status reports `id`, `urlPath`, `title`, `icon`, `mode`, `showInSidebar`, `requireAdmin`, and `configPresent`. The dashboard config itself is user-authored and never copied to status/logs/events/errors.
+
+### `LovelaceResource`
+
+Manages a storage-mode Lovelace resource via `lovelace/resources/list`, `create`, `update`, and `delete`, with resource mode checked via `lovelace/info` (`components/lovelace/const.py`, `resources.py`, `websocket.py`, `helpers/collection.py`).
+
+`spec.forProvider`: `url` (required, string) and `resType` (required, enum `js`, `css`, `module`, `html`; verified against HA `RESOURCE_TYPES`). Both are mutable via update.
+
+- **Request/response shape:** `lovelace/resources/create` takes `res_type` (enum) and `url` and returns the created item with generated `id`, `type`, `url`; the provider accepts `id` as `external-name` and verifies it is non-empty. `lovelace/resources/update` takes `resource_id`, optional `res_type`, and `url` (the provider sends all three). `lovelace/resources/delete` takes `resource_id`; `not_found` is treated as already deleted. `lovelace/resources/list` returns `[{id, url, type}]` (also available as legacy `lovelace/resources`).
+- **Storage mode only:** Observe/Create/Update check `lovelace/info` (`resource_mode`) and return a clear error when mode is `yaml`; YAML-mode resources are read-only and out of scope. Delete in YAML mode is a no-op that never issues a mutating command.
+- **Create/adoption lookup:** with no `external-name`, Create lists existing resources before creating: an exact `(url, resType)` match is adopted (external-name set to its existing id, no create issued). A resource with the same URL but a different type is refused with an error instead of creating a URL duplicate. If none matches, Create calls `lovelace/resources/create` and sets `external-name` from the returned `id`. Adoption by annotation `crossplane.io/external-name: <resource_id>` also works.
+- **Observe/status:** matches `external-name` to resource `id`; drift is URL or type mismatch. Status reports `id`, `url`, and `resType` (from HA's `type` field).
+
+### `EnergyPreferences`
+
+Manages Home Assistant's singleton energy preferences via WebSocket `energy/get_prefs` and `energy/save_prefs` (`components/energy/websocket_api.py`, `components/energy/data.py`).
+
+`spec.forProvider`:
+
+| Field | HA key | Description |
+| --- | --- | --- |
+| `energySources` | `energy_sources` | Optional list of arbitrary energy source objects (grid, solar, home, battery, gas, water). |
+| `deviceConsumption` | `device_consumption` | Optional list of individual device energy consumption objects. |
+| `deviceConsumptionWater` | `device_consumption_water` | Optional list of water device consumption objects. |
+| `deviceConsumptionGas` | `device_consumption_gas` | Optional list of gas device consumption objects. |
+
+`external-name` is the fixed singleton value `default`. Each field is a pointer to a list so omission is distinguishable from an empty list: omitted fields are **not sent** to `energy/save_prefs` and Home Assistant's `async_update` leaves keys absent from the update unchanged; an explicit empty list (`[]`) sends `[]` and clears that field. Every list element must be a JSON object (validated by the provider and Home Assistant's schemas; errors never echo element contents).
+
+- **Observe:** `energy/get_prefs` returns WS error `not_found` (`No prefs`) when preferences were never saved; this is treated as absent so Create initializes them. Otherwise only fields present in the spec are compared semantically. Home Assistant normalizes saved values: its schemas store explicit `null` for omitted nullable grid/gas/water source fields, and `_process_energy_sources` writes/overwrites a top-level `stat_rate` on battery/grid sources that have a `power_config`. The comparison drops null-valued object entries and ignores top-level `stat_rate` when `power_config` is present, so these HA normalizations do not cause drift.
+- **Create/Update:** call `energy/save_prefs` with only the present fields (an empty payload when no fields are specified, which initializes HA's default four empty arrays). Create sets `external-name: default`. Update is only invoked when a managed field drifted.
+- **Delete is a no-op:** it forgets the resource and leaves Home Assistant's stored energy preferences unchanged.
+- **Status:** avoids echoing the full preferences: reports `preferencesHash` (SHA-256 of the canonical JSON of the observed full preferences object) and observed counts `energySourcesCount`, `deviceConsumptionCount`, `deviceConsumptionWaterCount`, `deviceConsumptionGasCount`.
 
 ## Security
 
@@ -399,6 +525,8 @@ spec:
 - Status never contains secret values. `Integration` and `IntegrationSubentry` `status.atProvider.stepsHash` hash only public spec steps. `IntegrationOptions.status.atProvider.stepsHash` hashes public spec steps plus the referenced Secret's name/key/resourceVersion, never contents. `User` and `LongLivedToken` status record only password Secret metadata (`resourceVersion` / reference identity).
 - `LongLivedToken` writes the minted token only to the connection Secret (keys `token`, `username`, `client_name`). The token is never stored in status, events, logs, or errors. The controller logs only non-secret refresh token IDs. The temporary password-login session refresh token is revoked best-effort via `/auth/revoke`.
 - `InputText.status.atProvider` intentionally omits `initial`. The controller never logs or includes `initial` in status or validation errors, and the HA WebSocket client redacts the submitted `initial` value if Home Assistant echoes it in an error message. Note that `spec.forProvider.initial` is still visible in the Kubernetes API object; restrict RBAC on `InputText` resources if the value is secret.
+- User-authored `Automation`, `Script`, `Scene`, and `Dashboard` configs and `EnergyPreferences` objects may contain arbitrary data (including service data with credentials or tokens). The provider sends them only to Home Assistant over REST/WebSocket, never writes them to status, events, logs, or its own error messages, and reports only non-sensitive metadata/counts/hash in status. Home Assistant's own validation error message (sanitized to a single short line by the REST client) is surfaced for troubleshooting and may describe the invalid field.
+- The YAML-config, Lovelace, people, and energy APIs used by Phase 2B require an **admin or owner** Home Assistant token (some mutating commands are admin-only; `lovelace/config/save` and dashboard mutations are admin-only).
 - `kubectl get` of the referenced Secrets is still governed by Kubernetes RBAC; restrict access to the provider namespace and the Secrets it reads.
 - `insecure: true` disables TLS verification and should only be used for trusted in-cluster endpoints. Prefer `https` with a valid certificate.
 
@@ -418,7 +546,13 @@ spec:
   - `initial` is a storage field in HA, not purely create-time: it is observed and compared for drift. HA's `input_number` storage loader drops `initial` on startup, so an `input_number` with `initial` set may be updated once after each HA restart. `InputText.initial` is redacted/omitted from status and errors.
   - HA normalizes `Timer.duration` to `"H:MM:SS"` and `Schedule` times/ranges; drift comparison is semantic (duration seconds, schedule time seconds, sorted ranges, canonical JSON `data`). Schedule `data` values must be flat JSON scalars (string/boolean/number); nested objects/arrays/null are rejected by the controller.
   - Empty/omitted optional fields reset to HA defaults on update; `counter.maximum`/`counter.minimum` clear to unbounded (`null`). Deleting a helper removes it from HA's storage collection; deletion tolerates a missing helper.
-- **Out of scope in Phase 2A/2B:** YAML-only settings (`configuration.yaml`), YAML-configured helpers outside the nine storage-helper kinds above, HomeKit, Google Assistant / Alexa cloud setup, dashboards/Lovelace, automations/scripts/scenes, subentry reconfigure/options flows, and any resource not listed above. Only the exact REST/WebSocket interactions documented here are implemented.
+- **YAML config APIs (Automation/Script/Scene):** these endpoints write Home Assistant's `automations.yaml`, `scripts.yaml`, and `scenes.yaml` and trigger reloads. Home Assistant validates configs and rewrites legacy automation top-level keys (`trigger`/`condition`/`action`) and action `service` to the canonical keys; normalization covers those known rewrites, but future HA validation rewrites could appear as drift. Automation runtime enabled/disabled state is not managed. `configId`/`external-name` is immutable. Automation/Scene `config.id` must be omitted or equal `configId` (HA's POST handler lets a posted `id` override the URL key). Script `configId` must be a valid slug and not a reserved script object id. Home Assistant validation errors are surfaced as sanitized single-line errors; the provider never includes the submitted config object in status, logs, events, or its own error text.
+- **Storage dashboards vs YAML dashboards:** `Dashboard` manages storage-mode dashboards only; YAML dashboards (mode `yaml`) are rejected and never targeted. Home Assistant requires a hyphen in `url_path` when creating storage dashboards unless `allow_single_word` is passed; the provider does not pass it, so single-word creates fail clearly (existing single-word storage dashboards can be adopted). The default `lovelace` storage dashboard is subject to HA's panel lifecycle (create is rejected because the panel exists; delete removes its config and HA re-registers the built-in panel). Omitting optional metadata fields leaves them unmanaged; omitting `config` leaves the stored dashboard config untouched. Delete relies on HA's dashboard collection listener to delete the stored config.
+- **Lovelace resources:** storage resource mode only. YAML `resource_mode` is read-only and rejected (Delete is a safe no-op). Create with no external-name auto-adopts an existing exact `(url, resType)` match; a same-URL different-type conflict is refused. Resource `id` is generated by HA and immutable.
+- **People:** only storage persons are manageable; YAML-defined persons are read-only. `picture` is not managed. `deviceTrackers` is the full desired set; `user_id` is cleared with null/empty. HA enforces unique linked users.
+- **Label membership:** Home Assistant's update API replaces the full `labels` list, so `EntityLabel`/`DeviceLabel` do read-modify-write to preserve other labels; concurrent writers can race. HA silently filters label IDs that do not exist; the provider verifies retention and errors if the label is missing. Entities/devices are integration-owned and never created or deleted.
+- **Energy preferences:** singleton with `external-name: default`. Omitted spec fields are left unchanged; explicit empty lists clear them. HA stores explicit nulls and derived `stat_rate` values for some sources; comparison normalizes those. Delete is a no-op and does not reset preferences. Validation errors are surfaced without echoing raw objects.
+- **Out of scope:** YAML-only settings (`configuration.yaml`), YAML-configured helpers outside the nine storage-helper kinds above, HomeKit, Google Assistant / Alexa cloud setup, YAML-mode dashboards/resources, subentry reconfigure/options flows, Marketplace OAuth/install bootstrap, and resource kinds not listed above. Only the exact REST/WebSocket interactions documented here are implemented.
 - Adoption relies on `crossplane.io/external-name`; if an adopted external object is deleted in HA, Crossplane will attempt to create a replacement (for `Integration`, missing steps then fail clearly).
 
 ## Examples
@@ -431,6 +565,7 @@ See `examples/` for manifests using placeholders and Secret references only:
 - `examples/entity-exposure.yaml`, `examples/user.yaml`, `examples/long-lived-token.yaml`, `examples/area.yaml`
 - `examples/entity-settings.yaml`, `examples/device-settings.yaml`, `examples/floor.yaml`, `examples/label.yaml`, `examples/expose-new-entities.yaml`
 - `examples/input-boolean.yaml`, `examples/input-button.yaml`, `examples/input-datetime.yaml`, `examples/input-number.yaml`, `examples/input-select.yaml`, `examples/input-text.yaml`, `examples/counter.yaml`, `examples/timer.yaml`, `examples/schedule.yaml` (placeholder values only)
+- Phase 2B: `examples/automation.yaml`, `examples/script.yaml`, `examples/scene.yaml`, `examples/person.yaml`, `examples/entity-label.yaml`, `examples/device-label.yaml`, `examples/dashboard.yaml`, `examples/lovelace-resource.yaml`, `examples/energy-preferences.yaml`
 
 No real tokens or passwords are present in this repository.
 
@@ -458,15 +593,16 @@ Test coverage highlights:
 - Long-lived token auth flow against `httptest` REST `/auth/login_flow`, `/auth/token`, `/auth/revoke` and WebSocket `auth/long_lived_access_token`/`auth/refresh_tokens`/`auth/delete_refresh_token` mocks; connection Secret publishing via crossplane-runtime's local Secret publisher; stable observation without re-minting; secret deletion re-mint; password Secret rotation; best-effort delete revocation; no token/password leakage in status or errors.
 - Entity/device registry override partial-field updates, set comparison for labels/aliases, clearing semantics, adoption/missing-entity errors, and delete no-op; floor/label CRUD + duplicate-name errors; expose-new-entities get/set/no-op delete.
 - Storage-helper WebSocket client CRUD across all nine domains (`<domain>/list|create|update|delete`, `<domain>_id` update/delete keys, omitted optional fields, `null` counter bounds, missing-item delete fallback, InputText error redaction), plus per-resource Create/Observe/Update/Delete, server-generated ID external-name, adoption, drift/default comparison, validation, and schedule/timer normalization tests.
+- Phase 2B: Automation/Script/Scene REST mocks (GET/404, POST payload/id handling, DELETE 400-missing confirmation), semantic config comparison + HA `trigger`/`action`/`service` rewrite normalization, adoption/immutability/errors; Person WS CRUD payloads (`person_id`, null `user_id`, empty `device_trackers`, `person/list` storage/config envelope), YAML read-only rejection; EntityLabel/DeviceLabel label add/remove preserving other labels, missing entity/device and missing-label retention errors, idempotent create/delete; Dashboard metadata/config create-update-delete, config-save partial failure retry, unmanaged field preservation, YAML dashboard rejection, hyphen validation; LovelaceResource list/create/update/delete, auto-adoption by URL+type, URL/type conflict, YAML resource_mode rejection/no-op delete; EnergyPreferences get/save subset fields, omitted vs explicit empty list semantics, HA null/derived-stat_rate normalization, counts/hash status, no-prefs and external-name handling, no-op delete.
 
-CI (`.github/workflows/harbor-publish.yml`) is fully self-contained on GitHub-hosted `ubuntu-latest` runners: `go-ci` (gofmt check, vet, `CGO_ENABLED=0 go test -race ./...`, build), `package-stream` validation, GHCR image build/push (main, tags, dispatch), and GitHub release on version tags. Every workflow step is defined in this repository and runs on GitHub-hosted runners.
+CI (`.github/workflows/harbor-publish.yml`) is fully self-contained on GitHub-hosted `ubuntu-latest` runners: `go-ci` (gofmt check, vet, `CGO_ENABLED=1 go test -race ./...`, `CGO_ENABLED=0 go test ./...`, build), `package-stream` validation, GHCR image build/push (main, tags, dispatch), and GitHub release on version tags. Every workflow step is defined in this repository and runs on GitHub-hosted runners.
 
 ## Research scope and behavioral reference
 
-This provider was designed from a focused Phase 1 + Phase 2A + Phase 2B research scope covering Home Assistant config flows, options flows, subentry flows, Assist pipelines, entity exposure, users/auth/login flow, long-lived tokens, areas, floors, labels, entity/device registry settings, the `expose_new_entities` setting, and the storage-collection helper resources (`input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `counter`, `timer`, `schedule`):
+This provider was designed from a focused Phase 1 + Phase 2A + Phase 2B research scope covering Home Assistant config flows, options flows, subentry flows, Assist pipelines, entity exposure, users/auth/login flow, long-lived tokens, areas, floors, labels, entity/device registry settings, the `expose_new_entities` setting, storage-collection helpers (`input_boolean`, `input_button`, `input_datetime`, `input_number`, `input_select`, `input_text`, `counter`, `timer`, `schedule`), YAML-backed automations/scripts/scenes, persons, entity/device label membership, storage dashboards, Lovelace resources, and energy preferences:
 
 - **Behavioral reference (MPL-2.0, reference only — no code copied):** [`toelke/terraform-provider-homeassistant`](https://github.com/toelke/terraform-provider-homeassistant), especially its scoped specs [`spec/integrations.md`](https://github.com/toelke/terraform-provider-homeassistant/blob/main/spec/integrations.md), [`spec/assist.md`](https://github.com/toelke/terraform-provider-homeassistant/blob/main/spec/assist.md), [`spec/users.md`](https://github.com/toelke/terraform-provider-homeassistant/blob/main/spec/users.md), and [`spec/registries.md`](https://github.com/toelke/terraform-provider-homeassistant/blob/main/spec/registries.md).
-- **Home Assistant API behavior verified against:** [`home-assistant/core`](https://github.com/home-assistant/core) tag `2026.12.3` (`components/auth/__init__.py`, `components/auth/login_flow.py`, `components/auth/indieauth.py`, `auth/providers/homeassistant.py`, `components/config/config_entries.py` subentry views/commands, `components/config/entity_registry.py`, `helpers/entity_registry.py`, `components/config/device_registry.py`, `helpers/device_registry.py`, `components/config/floor_registry.py`, `helpers/floor_registry.py`, `components/config/label_registry.py`, `helpers/label_registry.py`, `components/homeassistant/exposed_entities.py`, `config/config_entries.py`, `helpers/data_entry_flow.py`, `components/assist_pipeline/pipeline.py`, `components/config/area_registry.py`), and storage-collection helpers against tag `2026.12.2` (`helpers/collection.py`, `components/input_boolean/__init__.py`, `components/input_button/__init__.py`, `components/input_datetime/__init__.py` and `entity.py`, `components/input_number/__init__.py`, `components/input_select/__init__.py`, `components/input_text/__init__.py`, `components/counter/__init__.py`, `components/timer/__init__.py` and `entity.py`, `components/schedule/__init__.py` and `schema.py`) and the [WebSocket API docs](https://developers.home-assistant.io/docs/api/websocket/).
+- **Home Assistant API behavior verified against:** [`home-assistant/core`](https://github.com/home-assistant/core) tag `2026.12.3` for Phase 1/2A (`components/auth/__init__.py`, `components/auth/login_flow.py`, `components/auth/indieauth.py`, `auth/providers/homeassistant.py`, `components/config/config_entries.py` subentry views/commands, `components/config/entity_registry.py`, `helpers/entity_registry.py`, `components/config/device_registry.py`, `helpers/device_registry.py`, `components/config/floor_registry.py`, `helpers/floor_registry.py`, `components/config/label_registry.py`, `helpers/label_registry.py`, `components/homeassistant/exposed_entities.py`, `config/config_entries.py`, `helpers/data_entry_flow.py`, `components/assist_pipeline/pipeline.py`, `components/config/area_registry.py`), and tag `2026.12.2` for Phase 2B (`components/config/automation.py`, `script.py`, `scene.py`, `view.py`, `components/person/__init__.py`, `helpers/collection.py`, `components/input_boolean/__init__.py`, `components/input_button/__init__.py`, `components/input_datetime/__init__.py`, `components/input_number/__init__.py`, `components/input_select/__init__.py`, `components/input_text/__init__.py`, `components/counter/__init__.py`, `components/timer/__init__.py`, `components/schedule/__init__.py`, `components/config/entity_registry.py`, `components/config/device_registry.py`, `components/lovelace/__init__.py`, `dashboard.py`, `websocket.py`, `resources.py`, `const.py`, `components/energy/websocket_api.py`, `components/energy/data.py`) and the [WebSocket API docs](https://developers.home-assistant.io/docs/api/websocket/).
 - **Crossplane provider patterns (Apache-2.0):** `HolyBitsLLC/provider-vaultwarden` and `HolyBitsLLC/provider-hermes` (package-stream contract, SafeStart gating, ProviderConfig resolution, reconciler setup).
 
 ## License

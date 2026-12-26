@@ -97,4 +97,13 @@ func init() {
 	SchemeBuilder.Register(&Counter{}, &CounterList{})
 	SchemeBuilder.Register(&Timer{}, &TimerList{})
 	SchemeBuilder.Register(&Schedule{}, &ScheduleList{})
+	SchemeBuilder.Register(&Automation{}, &AutomationList{})
+	SchemeBuilder.Register(&Script{}, &ScriptList{})
+	SchemeBuilder.Register(&Scene{}, &SceneList{})
+	SchemeBuilder.Register(&Person{}, &PersonList{})
+	SchemeBuilder.Register(&EntityLabel{}, &EntityLabelList{})
+	SchemeBuilder.Register(&DeviceLabel{}, &DeviceLabelList{})
+	SchemeBuilder.Register(&Dashboard{}, &DashboardList{})
+	SchemeBuilder.Register(&LovelaceResource{}, &LovelaceResourceList{})
+	SchemeBuilder.Register(&EnergyPreferences{}, &EnergyPreferencesList{})
 }

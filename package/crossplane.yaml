@@ -10,9 +10,11 @@ metadata:
       A native Crossplane provider for Home Assistant: config entries,
       options flows, subentries, Assist pipelines, entity exposure, users,
       long-lived tokens, areas, floors, labels, entity/device settings,
-      expose-new-entities settings, and storage helpers (input_boolean,
+      expose-new-entities settings, storage helpers (input_boolean,
       input_button, input_datetime, input_number, input_select, input_text,
-      counter, timer, schedule).
+      counter, timer, schedule), automations, scripts, scenes, persons,
+      entity/device label membership, storage dashboards, Lovelace resources,
+      and energy preferences.
 spec:
   capabilities:
     - SafeStart

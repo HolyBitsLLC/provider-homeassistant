@@ -1,0 +1,15 @@
+# Adds one label to an existing entity while preserving all other labels.
+# external-name is set to <entityId>/<labelId>. The label must already exist in
+# Home Assistant's label registry (for example via a Label resource).
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: EntityLabel
+metadata:
+  name: kitchen-important
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    entityId: light.kitchen
+    labelId: important

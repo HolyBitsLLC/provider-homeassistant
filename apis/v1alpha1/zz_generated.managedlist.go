@@ -26,8 +26,35 @@ func (l *AssistPipelineList) GetItems() []resource.Managed {
 	return items
 }
 
+// GetItems of this AutomationList.
+func (l *AutomationList) GetItems() []resource.Managed {
+	items := make([]resource.Managed, len(l.Items))
+	for i := range l.Items {
+		items[i] = &l.Items[i]
+	}
+	return items
+}
+
 // GetItems of this CounterList.
 func (l *CounterList) GetItems() []resource.Managed {
+	items := make([]resource.Managed, len(l.Items))
+	for i := range l.Items {
+		items[i] = &l.Items[i]
+	}
+	return items
+}
+
+// GetItems of this DashboardList.
+func (l *DashboardList) GetItems() []resource.Managed {
+	items := make([]resource.Managed, len(l.Items))
+	for i := range l.Items {
+		items[i] = &l.Items[i]
+	}
+	return items
+}
+
+// GetItems of this DeviceLabelList.
+func (l *DeviceLabelList) GetItems() []resource.Managed {
 	items := make([]resource.Managed, len(l.Items))
 	for i := range l.Items {
 		items[i] = &l.Items[i]
@@ -44,8 +71,26 @@ func (l *DeviceSettingsList) GetItems() []resource.Managed {
 	return items
 }
 
+// GetItems of this EnergyPreferencesList.
+func (l *EnergyPreferencesList) GetItems() []resource.Managed {
+	items := make([]resource.Managed, len(l.Items))
+	for i := range l.Items {
+		items[i] = &l.Items[i]
+	}
+	return items
+}
+
 // GetItems of this EntityExposureList.
 func (l *EntityExposureList) GetItems() []resource.Managed {
+	items := make([]resource.Managed, len(l.Items))
+	for i := range l.Items {
+		items[i] = &l.Items[i]
+	}
+	return items
+}
+
+// GetItems of this EntityLabelList.
+func (l *EntityLabelList) GetItems() []resource.Managed {
 	items := make([]resource.Managed, len(l.Items))
 	for i := range l.Items {
 		items[i] = &l.Items[i]
@@ -179,6 +224,24 @@ func (l *LongLivedTokenList) GetItems() []resource.Managed {
 	return items
 }
 
+// GetItems of this LovelaceResourceList.
+func (l *LovelaceResourceList) GetItems() []resource.Managed {
+	items := make([]resource.Managed, len(l.Items))
+	for i := range l.Items {
+		items[i] = &l.Items[i]
+	}
+	return items
+}
+
+// GetItems of this PersonList.
+func (l *PersonList) GetItems() []resource.Managed {
+	items := make([]resource.Managed, len(l.Items))
+	for i := range l.Items {
+		items[i] = &l.Items[i]
+	}
+	return items
+}
+
 // GetItems of this PreferredAssistPipelineList.
 func (l *PreferredAssistPipelineList) GetItems() []resource.Managed {
 	items := make([]resource.Managed, len(l.Items))
@@ -188,8 +251,26 @@ func (l *PreferredAssistPipelineList) GetItems() []resource.Managed {
 	return items
 }
 
+// GetItems of this SceneList.
+func (l *SceneList) GetItems() []resource.Managed {
+	items := make([]resource.Managed, len(l.Items))
+	for i := range l.Items {
+		items[i] = &l.Items[i]
+	}
+	return items
+}
+
 // GetItems of this ScheduleList.
 func (l *ScheduleList) GetItems() []resource.Managed {
+	items := make([]resource.Managed, len(l.Items))
+	for i := range l.Items {
+		items[i] = &l.Items[i]
+	}
+	return items
+}
+
+// GetItems of this ScriptList.
+func (l *ScriptList) GetItems() []resource.Managed {
 	items := make([]resource.Managed, len(l.Items))
 	for i := range l.Items {
 		items[i] = &l.Items[i]

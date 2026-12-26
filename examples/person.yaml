@@ -1,0 +1,18 @@
+# Manages a storage person via person/list, person/create, person/update, and
+# person/delete. external-name is the Home Assistant-generated person id.
+# Omit userId for no linked user (or use "" to clear it on update); deviceTrackers
+# is an exact set. YAML-defined persons are read-only and rejected.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: Person
+metadata:
+  name: example-person
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Example Person
+    # userId: <home-assistant-user-id>
+    deviceTrackers:
+      - device_tracker.example_phone

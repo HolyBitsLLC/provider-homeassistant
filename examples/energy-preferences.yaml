@@ -1,0 +1,20 @@
+# Manages Home Assistant's singleton energy preferences via energy/get_prefs and
+# energy/save_prefs. external-name is fixed to "default". Omitted fields are
+# left unchanged in Home Assistant; explicit empty lists clear a field. Delete
+# is a no-op and leaves Home Assistant's preferences unchanged.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: EnergyPreferences
+metadata:
+  name: default
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    energySources:
+      - type: grid
+        stat_energy_from: sensor.example_grid_energy
+    deviceConsumption:
+      - stat_consumption: sensor.example_device_energy
+        name: Example Device

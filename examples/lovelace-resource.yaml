@@ -1,0 +1,16 @@
+# Manages a storage-mode Lovelace resource via lovelace/resources/*. resType is
+# one of js, css, module, html. external-name is the Home Assistant-generated
+# resource id; on create an existing resource with the same URL and type is
+# adopted instead of duplicated. YAML resource_mode is read-only and rejected.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: LovelaceResource
+metadata:
+  name: example-card
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    url: /local/example-card.js
+    resType: module
