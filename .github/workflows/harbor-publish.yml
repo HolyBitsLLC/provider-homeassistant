@@ -146,6 +146,11 @@ jobs:
           push: true
           tags: ${{ steps.tags.outputs.tags }}
 
+      - name: Ensure GHCR package is public
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '{"visibility":"public"}' | gh api --method PATCH /orgs/HolyBitsLLC/packages/container/provider-homeassistant --input -
+
   release:
     name: Create GitHub Release
     needs: [image]
