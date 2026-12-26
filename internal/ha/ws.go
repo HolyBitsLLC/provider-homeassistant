@@ -33,6 +33,14 @@ const (
 // handshake, sends one command, waits for its matching result, and closes the
 // connection. params is copied; nil params sends only id and type.
 func (c *Client) WSCommand(ctx context.Context, commandType string, params map[string]any, result any) error {
+	return c.WSCommandWithToken(ctx, c.cfg.Token, commandType, params, result)
+}
+
+// WSCommandWithToken opens a WebSocket connection to Home Assistant,
+// authenticates with the supplied access token, sends one command, waits for
+// its matching result, and closes the connection. The token is never included
+// in returned errors.
+func (c *Client) WSCommandWithToken(ctx context.Context, accessToken, commandType string, params map[string]any, result any) error {
 	ctx, cancel := c.operationContext(ctx)
 	defer cancel()
 
@@ -45,7 +53,7 @@ func (c *Client) WSCommand(ctx context.Context, commandType string, params map[s
 	defer conn.Close(websocket.StatusNormalClosure, "done")
 	conn.SetReadLimit(wsMaxMessageBytes)
 
-	if err := c.wsAuth(ctx, conn); err != nil {
+	if err := c.wsAuth(ctx, conn, accessToken); err != nil {
 		return err
 	}
 
@@ -107,7 +115,7 @@ func (c *Client) WSCommand(ctx context.Context, commandType string, params map[s
 	}
 }
 
-func (c *Client) wsAuth(ctx context.Context, conn *websocket.Conn) error {
+func (c *Client) wsAuth(ctx context.Context, conn *websocket.Conn, accessToken string) error {
 	typ, data, err := conn.Read(ctx)
 	if err != nil {
 		return fmt.Errorf("cannot read home assistant websocket greeting: %w", err)
@@ -128,7 +136,7 @@ func (c *Client) wsAuth(ctx context.Context, conn *websocket.Conn) error {
 
 	auth, err := json.Marshal(map[string]string{
 		"type":         "auth",
-		"access_token": c.cfg.Token,
+		"access_token": accessToken,
 	})
 	if err != nil {
 		return fmt.Errorf("cannot encode home assistant websocket auth: %w", err)

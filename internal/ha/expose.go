@@ -43,6 +43,32 @@ func (c *Client) ListExposedEntities(ctx context.Context) (map[string]map[string
 	return result.ExposedEntities, nil
 }
 
+// GetExposeNewEntities returns the expose-new-entities setting for an
+// assistant.
+func (c *Client) GetExposeNewEntities(ctx context.Context, assistant string) (bool, error) {
+	var result struct {
+		ExposeNew bool `json:"expose_new"`
+	}
+	if err := c.WSCommand(ctx, "homeassistant/expose_new_entities/get", map[string]any{
+		"assistant": assistant,
+	}, &result); err != nil {
+		return false, fmt.Errorf("cannot get expose-new-entities setting for assistant %q: %w", assistant, err)
+	}
+	return result.ExposeNew, nil
+}
+
+// SetExposeNewEntities sets whether newly added entities are exposed to an
+// assistant.
+func (c *Client) SetExposeNewEntities(ctx context.Context, assistant string, exposeNew bool) error {
+	if err := c.WSCommand(ctx, "homeassistant/expose_new_entities/set", map[string]any{
+		"assistant":  assistant,
+		"expose_new": exposeNew,
+	}, nil); err != nil {
+		return fmt.Errorf("cannot set expose-new-entities setting for assistant %q: %w", assistant, err)
+	}
+	return nil
+}
+
 // ExposeEntity sets should_expose for the listed assistants and entity IDs.
 // Assistants not listed are not modified.
 func (c *Client) ExposeEntity(ctx context.Context, assistants, entityIDs []string, shouldExpose bool) error {

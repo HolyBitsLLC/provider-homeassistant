@@ -81,10 +81,11 @@ func extractErrorMessage(data []byte, fallback string) string {
 		return sanitizeMessage(fallback)
 	}
 	var payload struct {
-		Message string          `json:"message"`
-		Error   json.RawMessage `json:"error"`
-		Errors  json.RawMessage `json:"errors"`
-		Code    string          `json:"code"`
+		Message          string          `json:"message"`
+		Error            json.RawMessage `json:"error"`
+		ErrorDescription string          `json:"error_description"`
+		Errors           json.RawMessage `json:"errors"`
+		Code             string          `json:"code"`
 	}
 	if err := json.Unmarshal(trimmed, &payload); err == nil {
 		if message := strings.TrimSpace(payload.Message); message != "" {
@@ -116,6 +117,16 @@ func extractErrorMessage(data []byte, fallback string) string {
 					return sanitizeMessage(errObj.Code + ": " + errObj.Message)
 				}
 				return sanitizeMessage(errObj.Message)
+			}
+			var errText string
+			if err := json.Unmarshal(payload.Error, &errText); err == nil && errText != "" {
+				if desc := strings.TrimSpace(payload.ErrorDescription); desc != "" {
+					return sanitizeMessage(errText + ": " + desc)
+				}
+				return sanitizeMessage(errText)
+			}
+			if desc := strings.TrimSpace(payload.ErrorDescription); desc != "" {
+				return sanitizeMessage(desc)
 			}
 			return sanitizeMessage(strings.Trim(string(payload.Error), `"`))
 		}

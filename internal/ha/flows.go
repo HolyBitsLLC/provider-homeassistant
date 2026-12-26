@@ -27,8 +27,9 @@ import (
 )
 
 const (
-	configFlowPath  = "config/config_entries/flow"
-	optionsFlowPath = "config/config_entries/options/flow"
+	configFlowPath   = "config/config_entries/flow"
+	optionsFlowPath  = "config/config_entries/options/flow"
+	subentryFlowPath = "config/config_entries/subentries/flow"
 
 	maxFlowSteps         = 100
 	maxProgressPolls     = 150
@@ -93,6 +94,7 @@ type flowResult struct {
 	Result      json.RawMessage   `json:"result"`
 	MenuOptions menuOptions       `json:"menu_options"`
 	DataSchema  []FormField       `json:"data_schema"`
+	UniqueID    *string           `json:"unique_id"`
 }
 
 // RunConfigFlow runs a Home Assistant config flow for handler (an integration
