@@ -1,0 +1,18 @@
+# Manages a Home Assistant floor registry entry. external-name is set to the
+# Home Assistant-generated floor_id.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: Floor
+metadata:
+  name: ground-floor
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Ground Floor
+    aliases:
+      - Ground
+      - EG
+    icon: mdi:home-floor-g
+    level: 0

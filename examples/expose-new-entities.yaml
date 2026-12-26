@@ -1,0 +1,14 @@
+# Manages the singleton "expose new entities" setting for one Assist
+# assistant. Delete is a no-op and leaves the setting unchanged.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: ExposeNewEntities
+metadata:
+  name: conversation-expose-new
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    assistant: conversation
+    exposeNew: false

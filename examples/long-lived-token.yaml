@@ -1,0 +1,23 @@
+# Mints a Home Assistant long-lived access token for a non-admin user and
+# writes it only to the referenced connection Secret. The referenced password
+# Secret must hold that user's Home Assistant password under the given key.
+# The token value is never stored in status, events, or logs.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: LongLivedToken
+metadata:
+  name: hermes-token
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  writeConnectionSecretToRef:
+    name: hermes-homeassistant-token
+  forProvider:
+    username: hermes
+    passwordSecretRef:
+      name: hermes-password
+      namespace: crossplane-system
+      key: password
+    clientName: Crossplane
+    lifespanDays: 365

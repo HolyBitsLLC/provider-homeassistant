@@ -1,0 +1,18 @@
+# Manages registry overrides of an existing Home Assistant device. Only fields
+# present in the spec are managed. Delete is a no-op.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: DeviceSettings
+metadata:
+  name: hall-sensor-settings
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    deviceId: REPLACE_WITH_DEVICE_ID
+    nameByUser: Hallway Sensor
+    areaId: hall
+    labels:
+      - downstairs
+    disabled: false

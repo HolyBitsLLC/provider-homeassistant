@@ -1,0 +1,23 @@
+# Manages registry overrides of an existing Home Assistant entity. Only fields
+# present in the spec are managed; omitted fields are left untouched. Delete is
+# a no-op and leaves the entity and its current overrides in place.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: EntitySettings
+metadata:
+  name: kitchen-light-settings
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    entityId: light.kitchen
+    name: Kitchen Counter
+    icon: mdi:lightbulb
+    areaId: kitchen
+    labels:
+      - downstairs
+    aliases:
+      - counter light
+    hidden: false
+    disabled: false

@@ -1,0 +1,25 @@
+# Creates a config subentry through its subentry flow. Steps are create-time
+# inputs: changing them later requires delete/recreate. Replace entryId with an
+# existing config entry_id (for example from an Integration's status).
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: IntegrationSubentry
+metadata:
+  name: example-subentry
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    entryId: REPLACE_WITH_CONFIG_ENTRY_ID
+    subentryType: sensor
+    steps:
+      user:
+        name: Example Sensor
+    # Optional: Secret containing {"user": {"token": "..."}}.
+    # The JSON is merged over steps at reconcile time and never written to status.
+    # sensitiveStepsSecretRef:
+    #   name: example-subentry-sensitive-steps
+    #   key: steps
+    # Optional: title override applied via config_entries/subentries/update.
+    # title: Example Sensor

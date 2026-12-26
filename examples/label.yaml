@@ -1,0 +1,16 @@
+# Manages a Home Assistant label registry entry. external-name is set to the
+# Home Assistant-generated label_id.
+apiVersion: homeassistant.holybitsllc.io/v1alpha1
+kind: Label
+metadata:
+  name: important
+  namespace: crossplane-system
+spec:
+  providerConfigRef:
+    kind: ProviderConfig
+    name: default
+  forProvider:
+    name: Important
+    color: "#ff0000"
+    description: Priority items
+    icon: mdi:star

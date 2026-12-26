@@ -9,7 +9,7 @@ A native [Crossplane](https://www.crossplane.io/) provider for declarative Home 
 
 ## Overview
 
-Phase 1 manages seven Home Assistant configuration areas plus an optional area registry resource:
+The provider manages the following Home Assistant configuration resources:
 
 | Kind | Scope | External name | What it manages |
 | --- | --- | --- | --- |
@@ -20,6 +20,13 @@ Phase 1 manages seven Home Assistant configuration areas plus an optional area r
 | `EntityExposure` | Namespaced | `entityId` | Assist exposure flags for the listed assistants only. |
 | `User` | Namespaced | Home Assistant `user_id` | A user, its system group, active/local-only flags, and an optional password login. |
 | `Area` | Namespaced | Area registry `area_id` | Full CRUD of an area registry entry. |
+| `LongLivedToken` | Namespaced | `metadata.name` (default; not HA-adoptable) | Mints a long-lived access token for a password-login user via the login flow and self-service WebSocket command; writes it only to `writeConnectionSecretToRef`; best-effort revocation on delete. |
+| `EntitySettings` | Namespaced | `entityId` | Registry overrides (name, icon, area, labels, aliases, hidden, disabled) for an existing entity. Delete is a no-op. |
+| `DeviceSettings` | Namespaced | `deviceId` | Registry overrides (nameByUser, area, labels, disabled) for an existing device. Delete is a no-op. |
+| `Floor` | Namespaced | Floor registry `floor_id` | Full CRUD of a floor registry entry. |
+| `Label` | Namespaced | Label registry `label_id` | Full CRUD of a label registry entry. |
+| `ExposeNewEntities` | Namespaced | `assistant` | Singleton expose-new-entities setting for one Assist assistant. Delete is a no-op. |
+| `IntegrationSubentry` | Namespaced | `<entry_id>/<subentry_id>` | Creates a config subentry through its subentry flow; observes/title-updates via `config_entries/subentries/*`; deletes the subentry. |
 | `ProviderConfig` | Namespaced | n/a | Credentials for managed resources in the same namespace. |
 | `ClusterProviderConfig` | Cluster | n/a | Credentials usable from every namespace. |
 | `ProviderConfigUsage` / `ClusterProviderConfigUsage` | Namespaced / Cluster | n/a | Crossplane usage tracking objects. |
@@ -48,7 +55,7 @@ Home Assistant REST views + WebSocket commands
 ```
 
 - `internal/ha` contains the shared client: credential parsing, REST helper with HA error extraction, WebSocket handshake/command correlation, config-flow and options-flow drivers, and the exact API interactions used by the controllers.
-- WebSocket commands open a dedicated connection, perform `auth_required` → `auth` → `auth_ok`, send one command with an incrementing id, ignore unrelated events, and close the connection. A connect-per-operation design avoids shared-socket concurrency bugs for Phase 1.
+- WebSocket commands open a dedicated connection, perform `auth_required` → `auth` → `auth_ok`, send one command with an incrementing id, ignore unrelated events, and close the connection. A connect-per-operation design avoids shared-socket concurrency bugs.
 - Config flows are driven over REST: `POST /api/config/config_entries/flow` with `{"handler": domain}`, then `POST`/`GET /api/config/config_entries/flow/{flow_id}` for `form`, `menu`, `progress`, and `create_entry` results. Failed flows are aborted with `DELETE` on the flow resource.
 - Options flows: `POST /api/config/config_entries/options/flow` with `{"handler": entry_id}` starts the flow. Observe reads the first form's current suggested/default values and aborts the flow before anything is saved. Update walks all forms, overlaying only the fields provided in the spec.
 - Controllers use `crossplane-runtime`'s managed reconciler and register behind the SafeStart gate. Each controller package exposes an interface for the HA client methods it needs; tests use fakes, `httptest` REST servers, an in-process WebSocket test server, and controller-runtime's fake Kubernetes client.
@@ -234,18 +241,115 @@ Behavior:
 - **Update** calls `config/auth/update {user_id, name, is_active, group_ids, local_only}` and creates or updates credentials as needed.
 - **Delete** calls `config/auth/delete {user_id}`. Home Assistant refuses to delete the owner, system-generated users, or the token's own user; those errors are surfaced clearly.
 - **HA permission limits:** modifying an existing user's username/password with `admin_change_username` / `admin_change_password` requires the **owner's** token. A non-owner admin token can create users (including non-admin `hermes` in `system-users`) and update their profile fields, but owner/system users cannot be deleted, owner-only credential changes fail with HA's error, and HA also refuses to delete the token's own user.
-- Long-lived access tokens for users are **not** managed in Phase 1.
+- Long-lived access tokens for non-admin users are managed separately by `LongLivedToken` (see below).
 
 ### `Area`
 
 Full CRUD of the Home Assistant area registry via `config/area_registry/*`. `spec.forProvider`: `name` (required), optional `aliases`, `floorId`, `icon`, `labels`, `picture`, `temperatureEntityId`, `humidityEntityId`. `external-name` is the HA-generated `area_id`. Observe compares aliases/labels as sets and nullable fields by value. Create omits null-only `floor_id`/`icon` (HA's create schema rejects null there); Update sends explicit nulls to clear nullable settings. Delete tolerates an already-missing area.
+
+### `LongLivedToken`
+
+Mints a Home Assistant long-lived access token for a managed password-login user and writes it **only** to a Crossplane connection Secret. This enables fully declarative, non-admin Home Assistant access tokens for consumers such as `provider-hermes` without placing tokens in Kubernetes specs or status.
+
+`spec.forProvider`:
+
+| Field | Description |
+| --- | --- |
+| `username` (required) | Home Assistant username of the target user (for example the `hermes` `User` created by this provider). |
+| `passwordSecretRef` (required) | `{name, key, namespace?}` of a Secret holding that user's password. `namespace` defaults to the managed resource's namespace. |
+| `clientName` | `client_name` stored on the token and used to find it for revocation. Defaults to `Crossplane`. |
+| `lifespanDays` | Token lifespan in days requested from Home Assistant. Defaults to `365` (minimum 1). |
+
+`spec.writeConnectionSecretToRef.name` is **required** (enforced by CRD CEL validation and the controller); the connection Secret is created in the managed resource's namespace. The controller uses crossplane-runtime v2's default local connection publisher (`NewAPILocalSecretPublisher` wired by `managed.NewReconciler`) to publish the returned `ConnectionDetails`:
+
+| Connection Secret key | Description |
+| --- | --- |
+| `token` | The minted long-lived access token (secret). |
+| `username` | Target Home Assistant username. |
+| `client_name` | Effective `clientName`. |
+
+Authentication flow against the ProviderConfig base URL (verified against Home Assistant 2026.12):
+
+1. `POST /auth/login_flow` (root path, unauthenticated) with `{"client_id": "<baseURL>/", "handler": ["homeassistant", null], "redirect_uri": "<baseURL>/"}`. The client_id is the normalized ProviderConfig base URL with a trailing slash so it passes Home Assistant's IndieAuth origin check.
+2. `POST /auth/login_flow/{flow_id}` with `{"client_id", "username", "password"}`; additional username/password forms are walked automatically. Additional steps requiring other fields (for example MFA codes) are unsupported and return a clear error.
+3. `POST /auth/token` (form-encoded `grant_type=authorization_code&code=...&client_id=...`) to obtain the target user's short-lived access token.
+4. WebSocket as the target user: `auth/long_lived_access_token {lifespan, client_name}` returns the token value; `auth/refresh_tokens` is listed before/after to record the new refresh token ID in status (never the token value). The temporary password-login session refresh token is revoked best-effort via `/auth/revoke`.
+5. The token value is never written to status, events, logs, or errors. Status reports `username`, `clientName`, `lifespanDays`, `secretName`, `issuedTime`, `refreshTokenId`, and password Secret metadata (`passwordSecretRef`, `passwordSecretResourceVersion`).
+
+Behavior:
+
+- **Observe** reads the connection Secret via the Kubernetes client and checks for a non-empty `token`. It does not call Home Assistant, so the token is not re-minted on every poll. An existing token with matching identity is up to date; missing non-secret keys are healed via the publisher. Missing/empty connection Secret after a token was previously issued (status has a username) marks the resource as existing and drifted, so **Update** mints a fresh token and overwrites the connection Secret.
+- **Rotation:** spec changes affecting token identity (`username`, `clientName`, `lifespanDays`) or a change to the referenced password Secret (`resourceVersion` or reference identity) mark drift. Update logs in with the current password Secret, mints a new token, revokes the previous refresh token by recorded ID best-effort, and overwrites the connection Secret. If the password Secret is missing/empty or login fails, Update returns an error and the previous connection Secret is left intact.
+- **Adoption:** `crossplane.io/external-name` defaults to `metadata.name`; Home Assistant cannot read a token value back, so an arbitrary existing token cannot be adopted. Pointing `writeConnectionSecretToRef` at an existing controller-owned Secret with a non-empty `token` (and matching `username`/`client_name`) establishes a baseline identity.
+- **Delete** is best-effort: it logs in as the target user with the current `passwordSecretRef`, lists `auth/refresh_tokens`, finds the recorded refresh token ID (or the newest `long_lived_access_token` matching `clientName`), and calls `auth/delete_refresh_token`. If the password Secret or credentials are unavailable or login fails, the failure is logged and deletion continues so it can never block indefinitely; the connection Secret is removed by owner-reference garbage collection.
+- **Limitations:** requires the target user to have a Home Assistant username/password login (for example via `User`'s `username` + `passwordSecretRef`, which needs the owner token to set up). MFA/additional login steps are unsupported. Token validity cannot be observed from Home Assistant; if a token is revoked out-of-band, the connection Secret is not refreshed until the resource is updated or recreated. The ProviderConfig still requires a credential token, but `LongLivedToken` only uses its base URL/TLS/timeout settings; all Home Assistant authentication for this resource is done as the target user.
+
+### `EntitySettings`
+
+Manages registry overrides of an existing Home Assistant entity via `config/entity_registry/get` and `config/entity_registry/update`. Home Assistant entities are integration-owned; this resource never creates or deletes entities.
+
+`spec.forProvider`: `entityId` (required; external-name), optional `name`, `icon`, `areaId`, `labels` ([]string complete list), `aliases` ([]string complete list), `hidden` (*bool), `disabled` (*bool).
+
+- **Only fields present in the spec are managed.** Omitted fields are never sent to Home Assistant. An explicit empty list for `labels` or `aliases` clears those lists; setting `name`, `icon`, or `areaId` to `""` sends an explicit null to clear the override. `hidden`/`disabled` map to `hidden_by`/`disabled_by` `"user"` (true) or null (false), matching Home Assistant's update schema.
+- **Create/adoption** sets `external-name` to `entityId` and verifies the entity exists; a missing entity returns a clear error (no entity creation). Overrides are applied by the subsequent Observe/Update cycle. Provide `crossplane.io/external-name: <entityId>` to adopt; `entityId` is immutable.
+- **Observe** compares only managed fields (labels/aliases as sets) and reports `entityId`, `registryId`, `platform`, `originalName`, and the observed override values in status.
+- **Update** sends only present fields; Home Assistant may require a config entry reload or restart when enabling a disabled entity.
+- **Delete is a no-op**: the entity and its current overrides remain in Home Assistant (documented so destroying the CR does not silently rename/clear integration entities).
+- **Limitations:** computed-name alias entries (returned as `null` by Home Assistant) are not representable in the `[]string` spec and are cleared when `aliases` is managed; label IDs that do not exist are filtered by Home Assistant and will show as drift until created.
+
+### `DeviceSettings`
+
+Manages registry overrides of an existing Home Assistant device via `config/device_registry/list` and `config/device_registry/update`.
+
+`spec.forProvider`: `deviceId` (required; external-name), optional `nameByUser`, `areaId`, `labels` ([]string complete list), `disabled` (*bool).
+
+- Same semantics as `EntitySettings`: only present fields are managed, empty strings for `nameByUser`/`areaId` clear overrides, explicit empty `labels` clears labels, `disabled` maps to `disabled_by` `"user"`/null.
+- **Observe** lists devices, requires the device to exist (clear error otherwise), and reports `deviceId`, `name`, `nameByUser`, `areaId`, `labels`, `disabled`.
+- **Create** adopts the existing device and sets `external-name` to `deviceId`; `deviceId` is immutable.
+- **Delete is a no-op**: the device and its current overrides remain in Home Assistant.
+
+### `Floor`
+
+Full CRUD of the Home Assistant floor registry via `config/floor_registry/list`, `create`, `update`, and `delete`. `spec.forProvider`: `name` (required), optional `aliases`, `icon`, `level`. `external-name` is the Home Assistant-generated `floor_id` set on Create. Observe compares aliases as a set and nullable icon/level by value; Update sends all fields (null clears icon/level). Status reports `floorId`, `name`, `aliases`, `icon`, `level`. Duplicate names are rejected by Home Assistant and surfaced as clear create/update errors. Delete tolerates an already-missing floor.
+
+### `Label`
+
+Full CRUD of the Home Assistant label registry via `config/label_registry/list`, `create`, `update`, and `delete`. `spec.forProvider`: `name` (required), optional `color`, `description`, `icon`. `external-name` is the Home Assistant-generated `label_id` set on Create. Nullable fields compare by value and null clears them; status reports `labelId`, `name`, `color`, `description`, `icon`. Duplicate names are surfaced as clear errors. Delete tolerates an already-missing label.
+
+### `ExposeNewEntities`
+
+Manages the singleton `expose_new_entities` setting for one Assist assistant via `homeassistant/expose_new_entities/get` and `/set`. `spec.forProvider`: `assistant` (enum `conversation`, `cloud.google_assistant`, `cloud.alexa`; external-name) and `exposeNew` (bool). Observe gets the current value and reports it in status; Create/Update call `set`; **Delete is a no-op** that forgets the resource and leaves Home Assistant's setting unchanged. `assistant` is immutable (matched against external-name).
+
+### `IntegrationSubentry`
+
+Manages a Home Assistant config subentry through its subentry flow.
+
+`spec.forProvider`:
+
+| Field | Description |
+| --- | --- |
+| `entryId` (required) | Owning config `entry_id`. Immutable. |
+| `subentryType` (required) | Integration-defined subentry type. Immutable. |
+| `steps` | Create-time map of `step_id` → form fields (same shape as `Integration`; menu steps use `{"next_step_id": "<option>"}`). Required when creating unless the flow completes without a form; optional on adoption. |
+| `sensitiveStepsSecretRef` | Optional Secret key selector holding a JSON object merged over `steps` (sensitive fields win). Values never appear in status, events, or logs. |
+| `title` | Optional managed title override applied via WebSocket `config_entries/subentries/update`. Omitted means observed but not managed. |
+
+Behavior:
+
+- `external-name` is `<entry_id>/<subentry_id>`, set after Create or supplied via annotation for adoption (`entryId` must match).
+- **Observe** lists subentries via WebSocket `config_entries/subentries/list`, checks type/title, records `stepsHash` (public `steps` only) on adoption/creation, and errors if `steps` changed after creation (Home Assistant subentry data cannot be updated in place by this resource). Status reports `entryId`, `subentryId`, `subentryType`, `title`, `uniqueId`, `stepsHash`.
+- **Create** walks the REST subentry flow (`POST /api/config/config_entries/subentries/flow` with `{"handler": [entry_id, subentry_type]}`, then `POST`/`GET` flow steps, aborting on failure). Because Home Assistant's create-entry response does not include the new `subentry_id`, the controller lists subentries before/after and selects the new entry by type, unique ID, and title; if it cannot uniquely identify the new subentry it returns an error (retry may then create a duplicate — an upstream API limitation).
+- **Update** changes `title` via `config_entries/subentries/update`; step changes are rejected.
+- **Delete** calls WebSocket `config_entries/subentries/delete`; an already-missing subentry/entry is treated as deleted.
+- **Limitations:** reconfigure and options flows for subentries are not implemented (only user create flows and title updates); sensitive step changes cannot be detected via `stepsHash`; concurrent creations of the same subentry type can make new-subentry identification ambiguous.
 
 ## Security
 
 - Use a long-lived access token from a dedicated **admin or owner** Home Assistant user. Home Assistant has no fine-grained scoped token for these APIs; treat the token as highly privileged.
 - Store credentials, sensitive config-flow steps, options secrets, and user passwords in Kubernetes Secrets referenced by name/key only. The provider reads them at reconcile time and never writes their values to status, events, logs, or error strings.
 - Flow error messages include only step IDs, field names, and HA error codes — never submitted field values. Menu choices and malformed sensitive JSON are not echoed.
-- Status never contains secret values. `Integration.status.atProvider.stepsHash` hashes only public spec steps. `IntegrationOptions.status.atProvider.stepsHash` hashes public spec steps plus the referenced Secret's name/key/resourceVersion, never contents. `User.status.atProvider.passwordSecretResourceVersion` records only Secret metadata.
+- Status never contains secret values. `Integration` and `IntegrationSubentry` `status.atProvider.stepsHash` hash only public spec steps. `IntegrationOptions.status.atProvider.stepsHash` hashes public spec steps plus the referenced Secret's name/key/resourceVersion, never contents. `User` and `LongLivedToken` status record only password Secret metadata (`resourceVersion` / reference identity).
+- `LongLivedToken` writes the minted token only to the connection Secret (keys `token`, `username`, `client_name`). The token is never stored in status, events, logs, or errors. The controller logs only non-secret refresh token IDs. The temporary password-login session refresh token is revoked best-effort via `/auth/revoke`.
 - `kubectl get` of the referenced Secrets is still governed by Kubernetes RBAC; restrict access to the provider namespace and the Secrets it reads.
 - `insecure: true` disables TLS verification and should only be used for trusted in-cluster endpoints. Prefer `https` with a valid certificate.
 
@@ -255,8 +359,12 @@ Full CRUD of the Home Assistant area registry via `config/area_registry/*`. `spe
 - **Config entries** cannot be renamed by domain; `domain` is immutable.
 - **Options flows** starting with a menu are unsupported. Drift detection only covers the first form's provided fields; changes to later forms and Secret rotations are detected via the desired digest and applied on Update. Observe aborts the options flow before saving.
 - **Assist pipelines:** the preferred pipeline cannot be deleted in Home Assistant. `PreferredAssistPipeline` deletion forgets the resource and leaves HA unchanged.
-- **Users:** passwords are write-only in HA, so password drift outside Kubernetes cannot be observed; rotation is triggered by changing the referenced Secret's `resourceVersion`. Owner-only operations (`admin_change_username`, `admin_change_password`) fail with a clear error if the provider token is not the owner. Deleting the owner, system-generated users, or the token's own user is rejected by HA. Long-lived token creation/revocation is not implemented (HA only allows self-service token creation; a provider cannot mint tokens for other users).
-- **Out of scope in Phase 1:** YAML-only settings (`configuration.yaml`), HomeKit, Google Assistant / Alexa cloud setup, dashboards/Lovelace, automations/helpers, floors/labels/devices, and any resource not listed above. Only the exact REST/WebSocket interactions documented here are implemented.
+- **Users:** passwords are write-only in HA, so password drift outside Kubernetes cannot be observed; rotation is triggered by changing the referenced Secret's `resourceVersion`. Owner-only operations (`admin_change_username`, `admin_change_password`) fail with a clear error if the provider token is not the owner. Deleting the owner, system-generated users, or the token's own user is rejected by HA.
+- **Long-lived tokens:** HA only allows a user to mint/revoke tokens for themselves via `auth/long_lived_access_token` and `auth/delete_refresh_token`. `LongLivedToken` therefore logs in as the target user with their username/password (via `/auth/login_flow` + `/auth/token`) and acts as that user over WebSocket. This requires a password login on the target user; MFA/additional login steps are unsupported. HA never returns token values, so token validity cannot be observed and `LongLivedToken` adopts by connection Secret contents rather than by external-name. Revocation on delete is best-effort and skipped (with a log message) if the password Secret/credentials are unavailable. Token identity changes (username/clientName/lifespanDays) and password Secret rotation mint a replacement token.
+- **Entity/device registries:** entities and devices are integration-owned; `EntitySettings` and `DeviceSettings` never create or delete them and their delete is a no-op. New entities/devices are created by their integrations. Hidden/disabled overrides only support the `user` value that HA's WebSocket update schema allows. Computed-name alias entries (`null`) are not representable when `aliases` is managed.
+- **Subentries:** only user-created subentry flows are walked; reconfigure and options flows are not implemented. Subentry flow creation does not return the new `subentry_id`, so it is discovered by diffing `config_entries/subentries/list` before/after; retry after an ambiguous response can create a duplicate. Steps are create-time inputs (digest-checked); sensitive steps are not digested.
+- **Floors and labels:** names are unique in HA; duplicate-name create/update errors are surfaced. Deletion of the last floor/label leaves entities/areas/devices referencing it to HA's own cleanup semantics.
+- **Out of scope in Phase 2A:** YAML-only settings (`configuration.yaml`), HomeKit, Google Assistant / Alexa cloud setup, dashboards/Lovelace, automations/helpers, subentry reconfigure/options flows, and any resource not listed above. Only the exact REST/WebSocket interactions documented here are implemented.
 - Adoption relies on `crossplane.io/external-name`; if an adopted external object is deleted in HA, Crossplane will attempt to create a replacement (for `Integration`, missing steps then fail clearly).
 
 ## Examples
@@ -264,9 +372,10 @@ Full CRUD of the Home Assistant area registry via `config/area_registry/*`. `spe
 See `examples/` for manifests using placeholders and Secret references only:
 
 - `examples/provider/credentials-secret.example.yaml` (placeholder Secret JSON), `providerconfig.yaml`, `clusterproviderconfig.yaml`, `providerconfig-filesystem.yaml`
-- `examples/integration.yaml` (create and adopt), `examples/integration-options.yaml`
+- `examples/integration.yaml` (create and adopt), `examples/integration-options.yaml`, `examples/integration-subentry.yaml`
 - `examples/assist-pipeline.yaml`, `examples/preferred-assist-pipeline.yaml`
-- `examples/entity-exposure.yaml`, `examples/user.yaml`, `examples/area.yaml`
+- `examples/entity-exposure.yaml`, `examples/user.yaml`, `examples/long-lived-token.yaml`, `examples/area.yaml`
+- `examples/entity-settings.yaml`, `examples/device-settings.yaml`, `examples/floor.yaml`, `examples/label.yaml`, `examples/expose-new-entities.yaml`
 
 No real tokens or passwords are present in this repository.
 
@@ -290,16 +399,18 @@ Test coverage highlights:
 - ProviderConfig resolution for `Secret` and `Filesystem`, namespaced and cluster configs, usage tracking against the controller-runtime fake client.
 - Config-flow walking (form, menu list/object, progress polling, create_entry, abort, missing step, invalid menu choice) and options-flow read/abort + overlay/submit against `httptest` servers, including assertions that secret values never appear in errors or status.
 - Per-resource Create/Observe/Update/Delete, adoption/external-name, drift, and error paths with fake HA clients.
-- Sensitive step merging and no-leak checks for `Integration` and `IntegrationOptions`; partial-assistant logic and best-effort cleanup for `EntityExposure`; preferred pipeline delete no-op; `User` group mapping/password secrets/credential rotation and owner-only paths.
+- Sensitive step merging and no-leak checks for `Integration`, `IntegrationOptions`, and `IntegrationSubentry`; partial-assistant logic and best-effort cleanup for `EntityExposure`; preferred pipeline delete no-op; `User` group mapping/password secrets/credential rotation and owner-only paths.
+- Long-lived token auth flow against `httptest` REST `/auth/login_flow`, `/auth/token`, `/auth/revoke` and WebSocket `auth/long_lived_access_token`/`auth/refresh_tokens`/`auth/delete_refresh_token` mocks; connection Secret publishing via crossplane-runtime's local Secret publisher; stable observation without re-minting; secret deletion re-mint; password Secret rotation; best-effort delete revocation; no token/password leakage in status or errors.
+- Entity/device registry override partial-field updates, set comparison for labels/aliases, clearing semantics, adoption/missing-entity errors, and delete no-op; floor/label CRUD + duplicate-name errors; expose-new-entities get/set/no-op delete.
 
 CI (`.github/workflows/harbor-publish.yml`) is fully self-contained on GitHub-hosted `ubuntu-latest` runners: `go-ci` (gofmt check, vet, `CGO_ENABLED=0 go test -race ./...`, build), `package-stream` validation, GHCR image build/push (main, tags, dispatch), and GitHub release on version tags. Every workflow step is defined in this repository and runs on GitHub-hosted runners.
 
 ## Research scope and behavioral reference
 
-This provider was designed from a focused Phase 1 research scope covering Home Assistant config flows, options flows, Assist pipelines, entity exposure, users/auth, and area registry APIs:
+This provider was designed from a focused Phase 1 + Phase 2A research scope covering Home Assistant config flows, options flows, subentry flows, Assist pipelines, entity exposure, users/auth/login flow, long-lived tokens, areas, floors, labels, entity/device registry settings, and the `expose_new_entities` setting:
 
 - **Behavioral reference (MPL-2.0, reference only — no code copied):** [`toelke/terraform-provider-homeassistant`](https://github.com/toelke/terraform-provider-homeassistant), especially its scoped specs [`spec/integrations.md`](https://github.com/toelke/terraform-provider-homeassistant/blob/main/spec/integrations.md), [`spec/assist.md`](https://github.com/toelke/terraform-provider-homeassistant/blob/main/spec/assist.md), [`spec/users.md`](https://github.com/toelke/terraform-provider-homeassistant/blob/main/spec/users.md), and [`spec/registries.md`](https://github.com/toelke/terraform-provider-homeassistant/blob/main/spec/registries.md).
-- **Home Assistant API behavior verified against:** [`home-assistant/core`](https://github.com/home-assistant/core) (`config/config_entries.py`, `helpers/data_entry_flow.py`, `components/config/auth.py`, `components/assist_pipeline/pipeline.py`, `components/homeassistant/exposed_entities.py`, `components/config/area_registry.py`) and the [WebSocket API docs](https://developers.home-assistant.io/docs/api/websocket/).
+- **Home Assistant API behavior verified against:** [`home-assistant/core`](https://github.com/home-assistant/core) tag `2026.12.3` (`components/auth/__init__.py`, `components/auth/login_flow.py`, `components/auth/indieauth.py`, `auth/providers/homeassistant.py`, `components/config/config_entries.py` subentry views/commands, `components/config/entity_registry.py`, `helpers/entity_registry.py`, `components/config/device_registry.py`, `helpers/device_registry.py`, `components/config/floor_registry.py`, `helpers/floor_registry.py`, `components/config/label_registry.py`, `helpers/label_registry.py`, `components/homeassistant/exposed_entities.py`, `config/config_entries.py`, `helpers/data_entry_flow.py`, `components/assist_pipeline/pipeline.py`, `components/config/area_registry.py`) and the [WebSocket API docs](https://developers.home-assistant.io/docs/api/websocket/).
 - **Crossplane provider patterns (Apache-2.0):** `HolyBitsLLC/provider-vaultwarden` and `HolyBitsLLC/provider-hermes` (package-stream contract, SafeStart gating, ProviderConfig resolution, reconciler setup).
 
 ## License
